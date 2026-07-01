@@ -1,0 +1,346 @@
+.root {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+
+.content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+}
+
+.header {
+    padding: 20px 24px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.searchRow {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.searchWrap {
+    flex: 1;
+    position: relative;
+}
+
+.searchIcon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-3);
+}
+
+.search {
+    width: 100%;
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px 8px 32px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    transition: border-color var(--transition);
+}
+
+.search:focus {
+    border-color: var(--red);
+}
+
+.actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.btnIcon {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius);
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    transition: color var(--transition), border-color var(--transition);
+}
+
+.btnIcon:hover {
+    color: var(--text);
+    border-color: var(--border-2);
+}
+
+.btnPrimary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 14px;
+    height: 34px;
+    background: var(--red);
+    color: var(--white);
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background var(--transition);
+    white-space: nowrap;
+}
+
+.btnPrimary:hover {
+    background: var(--red-dark);
+}
+
+.filters {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.filterChip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    background: transparent;
+    transition: all var(--transition);
+}
+
+.filterChip:hover {
+    border-color: var(--border-2);
+    color: var(--text);
+}
+
+.filterChip.active {
+    background: var(--red-dim);
+    border-color: var(--red);
+    color: var(--red);
+}
+
+.count {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-3);
+}
+
+.batchProgress {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0 4px;
+}
+
+.batchProgressBarWrap {
+    height: 5px;
+    background: var(--bg-3);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.batchProgressBar {
+    height: 100%;
+    background: var(--red);
+    border-radius: 3px;
+    transition: width 0.3s ease;
+}
+
+.batchProgressText {
+    font-size: 11px;
+    color: var(--text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tableWrap {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.table thead {
+    position: sticky;
+    top: 0;
+    background: var(--bg-2);
+    z-index: 1;
+}
+
+.table th {
+    padding: 10px 16px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-3);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.table th:hover {
+    color: var(--text-2);
+}
+
+.colArtist {
+    width: 220px;
+}
+
+.colTitle {}
+
+.colRating {
+    width: 110px;
+}
+
+.colActions {
+    width: 130px;
+}
+
+.row {
+    cursor: pointer;
+    transition: background var(--transition);
+}
+
+.row:hover {
+    background: var(--bg-2);
+}
+
+.row.listened {
+    opacity: 0.7;
+}
+
+.table td {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+
+.artist {
+    color: var(--text-2);
+    font-weight: 500;
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.videoYes {
+    color: var(--green);
+    flex-shrink: 0;
+}
+
+.videoNo {
+    color: var(--text-3);
+    opacity: 0.4;
+    flex-shrink: 0;
+}
+
+.playlist {
+    font-size: 11px;
+    color: var(--text-3);
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+}
+
+.ratingCell {}
+
+.stars {
+    display: flex;
+    gap: 2px;
+}
+
+.starFilled {
+    color: var(--yellow);
+    cursor: pointer;
+}
+
+.starEmpty {
+    color: var(--border-2);
+    cursor: pointer;
+}
+
+.starEmpty:hover {
+    color: var(--yellow);
+}
+
+.rowActions {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    opacity: 0;
+    transition: opacity var(--transition);
+}
+
+.row:hover .rowActions {
+    opacity: 1;
+}
+
+.iconBtn {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    color: var(--text-3);
+    transition: color var(--transition), background var(--transition);
+}
+
+.iconBtn:hover {
+    background: var(--bg-3);
+    color: var(--text-2);
+}
+
+.favActive {
+    color: var(--red) !important;
+}
+
+.listenedActive {
+    color: var(--green) !important;
+}
+
+.playBtn:hover {
+    color: var(--red) !important;
+}
+
+.deleteBtn:hover {
+    color: var(--red) !important;
+}
+
+.empty {
+    text-align: center;
+    color: var(--text-3);
+    padding: 60px 16px;
+    font-size: 13px;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.spin {
+    animation: spin 1s linear infinite;
+}

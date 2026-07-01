@@ -1,0 +1,134 @@
+.root {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-2);
+    border-right: 1px solid var(--border);
+    transition: width var(--transition);
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.sidebar.open {
+    width: var(--sidebar-w);
+}
+
+.sidebar.collapsed {
+    width: 56px;
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 14px 14px;
+    border-bottom: 1px solid var(--border);
+    min-height: 56px;
+}
+
+.logoText {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    white-space: nowrap;
+}
+
+.logoRed {
+    color: var(--red);
+}
+
+.menuBtn {
+    color: var(--text-2);
+    padding: 4px;
+    border-radius: 4px;
+    transition: color var(--transition);
+    flex-shrink: 0;
+}
+
+.menuBtn:hover {
+    color: var(--text);
+}
+
+.nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 8px;
+    flex: 1;
+}
+
+.navItem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: var(--radius);
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+    transition: background var(--transition), color var(--transition);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.navItem:hover {
+    background: var(--bg-3);
+    color: var(--text);
+}
+
+.navItem.active {
+    background: var(--red-dim);
+    color: var(--red);
+}
+
+.navItem.active svg {
+    color: var(--red);
+}
+
+.bottom {
+    padding: 10px 8px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.email {
+    font-size: 11px;
+    color: var(--text-3);
+    padding: 0 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.logoutBtn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    color: var(--text-3);
+    font-size: 13px;
+    font-weight: 500;
+    transition: background var(--transition), color var(--transition);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.logoutBtn:hover {
+    background: var(--bg-3);
+    color: var(--red);
+}
+
+.main {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--bg);
+}

@@ -1,0 +1,199 @@
+.root {
+    padding: 32px;
+    max-width: 960px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.loading {
+    padding: 40px;
+    color: var(--text-3);
+}
+
+.title {
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+
+.topRow {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 10px;
+}
+
+.statCard {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.statAccent {
+    border-color: var(--red);
+    background: var(--red-dim);
+}
+
+.statValue {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    line-height: 1;
+}
+
+.statAccent .statValue {
+    color: var(--red);
+}
+
+.statLabel {
+    font-size: 11px;
+    color: var(--text-3);
+    font-weight: 500;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+@media (max-width: 640px) {
+    .row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.card {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+}
+
+.card:only-child {
+    grid-column: 1 / -1;
+}
+
+.cardTitle {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-3);
+    margin-bottom: 16px;
+}
+
+.empty {
+    color: var(--text-3);
+    font-size: 13px;
+    padding: 20px 0;
+}
+
+.barList {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.barRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.barLabel {
+    width: 100px;
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.barTrack {
+    flex: 1;
+    height: 6px;
+    background: var(--bg-3);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.barFill {
+    height: 100%;
+    background: var(--red);
+    border-radius: 3px;
+    transition: width 0.6s ease;
+}
+
+.barFillYellow {
+    height: 100%;
+    background: var(--yellow);
+    border-radius: 3px;
+    transition: width 0.6s ease;
+}
+
+.barVal {
+    width: 30px;
+    text-align: right;
+    font-size: 12px;
+    color: var(--text-3);
+    font-family: var(--mono);
+}
+
+.activityGrid {
+    display: grid;
+    grid-template-columns: repeat(53, 1fr);
+    gap: 3px;
+}
+
+.actCell {
+    aspect-ratio: 1;
+    border-radius: 2px;
+}
+
+.act0 {
+    background: var(--bg-3);
+}
+
+.act1 {
+    background: var(--red-dim);
+}
+
+.act2 {
+    background: rgba(232, 38, 58, 0.35);
+}
+
+.act3 {
+    background: rgba(232, 38, 58, 0.65);
+}
+
+.act4 {
+    background: var(--red);
+}
+
+.vocabGrid {
+    display: flex;
+    gap: 24px;
+}
+
+.vocabItem {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.vocabVal {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -1px;
+}
+
+.vocabLabel {
+    font-size: 11px;
+    color: var(--text-3);
+}

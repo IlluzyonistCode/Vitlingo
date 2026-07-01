@@ -1,0 +1,129 @@
+.root {
+    width: 200px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-2);
+    overflow: hidden;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 14px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-3);
+}
+
+.addBtn {
+    color: var(--text-3);
+    padding: 3px;
+    border-radius: 4px;
+    transition: color var(--transition);
+}
+
+.addBtn:hover {
+    color: var(--text);
+}
+
+.createForm {
+    display: flex;
+    gap: 6px;
+    padding: 0 10px 10px;
+}
+
+.input {
+    flex: 1;
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 5px 8px;
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+    min-width: 0;
+}
+
+.input:focus {
+    border-color: var(--red);
+}
+
+.saveBtn {
+    background: var(--red);
+    color: var(--white);
+    border-radius: 5px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background var(--transition);
+}
+
+.saveBtn:hover {
+    background: var(--red-dark);
+}
+
+.list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border-radius: var(--radius);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 500;
+    width: 100%;
+    text-align: left;
+    transition: background var(--transition), color var(--transition);
+    position: relative;
+}
+
+.item:hover {
+    background: var(--bg-3);
+    color: var(--text);
+}
+
+.item.active {
+    background: var(--red-dim);
+    color: var(--red);
+}
+
+.plName {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cnt {
+    font-size: 11px;
+    color: var(--text-3);
+    flex-shrink: 0;
+}
+
+.delBtn {
+    opacity: 0;
+    color: var(--text-3);
+    transition: opacity var(--transition), color var(--transition);
+}
+
+.item:hover .delBtn {
+    opacity: 1;
+}
+
+.delBtn:hover {
+    color: var(--red);
+}
