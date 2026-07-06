@@ -21,6 +21,7 @@ import {
     Keyboard
 } from 'lucide-react';
 import styles from '../styles/player.module.css';
+import LyricLine from '../components/player/LyricLine';
 
 export default function PlayerPage() {
     const router = useRouter();
@@ -48,6 +49,9 @@ export default function PlayerPage() {
     const [speed, setSpeed] = useState(1);
     const [volume, setVolume] = useState(100);
     const [showShortcuts, setShowShortcuts] = useState(false);
+    const wordCache = useRef({});
+    const [, setCacheVersion] = useState(0);
+    const bumpCacheVersion = useCallback(() => setCacheVersion(v => v + 1), []);
     const previousVolumeRef = useRef(100);
     const [ytReady, setYtReady] = useState(false);
     const [showAiPanel, setShowAiPanel] = useState(false);
@@ -77,7 +81,7 @@ export default function PlayerPage() {
                 autoSelectSource(r.data)
             })
             .catch(() => {});
-    }, [currentTrack ? .id]);
+    }, [currentTrack?.id]);
 
     useEffect(() => {
         const handleKeyDown = e => {
@@ -95,7 +99,7 @@ export default function PlayerPage() {
                 return;
             }
 
-            if (!currentTrack ? .yt_id) return;
+            if (!currentTrack?.yt_id) return;
 
             switch (e.key) {
                 case ' ':
@@ -172,7 +176,7 @@ export default function PlayerPage() {
     }, [currentTrack, playing, volume, speed]);
 
     useEffect(() => {
-        if (!currentTrack ? .yt_id) return;
+        if (!currentTrack?.yt_id) return;
 
         const initPlayer = () => {
             if (ytRef.current) {
@@ -211,7 +215,6 @@ export default function PlayerPage() {
 
             if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
                 const tag = document.createElement('script');
-                
                 tag.src = 'https://www.youtube.com/iframe_api';
 
                 document.head.appendChild(tag);
@@ -228,7 +231,7 @@ export default function PlayerPage() {
 
             setYtReady(false);
         }
-    }, [currentTrack ? .yt_id]);
+    }, [currentTrack?.yt_id]);
 
     const autoSelectSource = useCallback(data => {
         if (!data.length) return;
@@ -299,7 +302,7 @@ export default function PlayerPage() {
 
             toast.success('AI translation ready');
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'AI translation failed');
+            toast.error(err.response?.data?.error || 'AI translation failed');
         } finally {
             setTranslating(false);
         }
@@ -348,7 +351,7 @@ export default function PlayerPage() {
 
             toast.success(`Cleared ${r.data.deleted} old entries — re-extracting with ${mode} now`);
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'Re-extraction failed');
+            toast.error(err.response?.data?.error || 'Re-extraction failed');
         } finally {
             setReExtracting(false);
         }
@@ -442,8 +445,8 @@ export default function PlayerPage() {
         }
     }
 
-    const origLines = toLines(origLyric ? .content);
-    const transLines = toLines(transLyric ? .content);
+    const origLines = toLines(origLyric?.content);
+    const transLines = toLines(transLyric?.content);
 
     const uniqueSources = [...new Set(lyrics.filter(l => l.lang !== 'tr').map(l => l.source))];
     const uniqueLangs = [...new Set(lyrics.filter(l => l.lang !== 'tr').map(l => l.lang))];
@@ -595,17 +598,27 @@ export default function PlayerPage() {
               <div className={styles.lines} ref={origScrollRef} onScroll={handleScroll('orig')}>
                 {origLines.length === 0 ? (
                   <div className={styles.noLyrics}>No lyrics — click Fetch</div>
-                ) : origLines.map((line, i) => (
-                  <div
-                    key={i}
-                    className={`${styles.line} ${activeLine === i ? styles.activeLine : ''} ${hoveredLine === i ? styles.hoveredLine : ''}`}
-                    onClick={() => setActiveLine(i)}
-                    onMouseEnter={() => setHoveredLine(i)}
-                    onMouseLeave={() => setHoveredLine(null)}
-                  >
-                    {typeof line === 'string' ? line : (line.text || '')}
-                  </div>
-                ))}
+                ) : origLines.map((line, i) => {
+                  const text = typeof line === 'string' ? line : (line.text || '');
+
+                  return (
+                    <div
+                      key={i}
+                      className={`${styles.line} ${activeLine === i ? styles.activeLine : ''} ${hoveredLine === i ? styles.hoveredLine : ''}`}
+                      onClick={() => setActiveLine(i)}
+                      onMouseEnter={() => setHoveredLine(i)}
+                      onMouseLeave={() => setHoveredLine(null)}
+                    >
+                      <LyricLine
+                        text={text}
+                        fullLine={text}
+                        direction='tr_to_native'
+                        lyricsCache={wordCache}
+                        onCacheUpdate={bumpCacheVersion}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
@@ -619,17 +632,28 @@ export default function PlayerPage() {
               <div className={styles.lines} ref={transScrollRef} onScroll={handleScroll('trans')}>
                 {transLines.length === 0 ? (
                   <div className={styles.noLyrics}>No translation — fetch or use AI</div>
-                ) : transLines.map((line, i) => (
-                  <div
-                    key={i}
-                    className={`${styles.line} ${activeLine === i ? styles.activeLine : ''} ${hoveredLine === i ? styles.hoveredLine : ''}`}
-                    onClick={() => setActiveLine(i)}
-                    onMouseEnter={() => setHoveredLine(i)}
-                    onMouseLeave={() => setHoveredLine(null)}
-                  >
-                    {typeof line === 'string' ? line : (line.translation || line.text || '')}
-                  </div>
-                ))}
+                ) : transLines.map((line, i) => {
+                  const text = typeof line === 'string' ? line : (line.translation || line.text || '');
+                  const origText = typeof origLines[i] === 'string' ? origLines[i] : (origLines[i]?.text || '');
+
+                  return (
+                    <div
+                      key={i}
+                      className={`${styles.line} ${activeLine === i ? styles.activeLine : ''} ${hoveredLine === i ? styles.hoveredLine : ''}`}
+                      onClick={() => setActiveLine(i)}
+                      onMouseEnter={() => setHoveredLine(i)}
+                      onMouseLeave={() => setHoveredLine(null)}
+                    >
+                      <LyricLine
+                        text={text}
+                        fullLine={origText}
+                        direction='native_to_tr'
+                        lyricsCache={wordCache}
+                        onCacheUpdate={bumpCacheVersion}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

@@ -8,12 +8,11 @@ export default function App({ Component, pageProps }) {
 
     useEffect(() => { init() }, []);
 
-    return ( <
-        >
-        <Component {...pageProps} /> <
-        Toaster position = 'top-right'
-        toastOptions = {
-            {
+    return (
+      <>
+        <Component {...pageProps} />
+        <Toaster position='top-right'
+          toastOptions={{
                 style: {
                     background: 'var(--bg-3)',
                     color: 'var(--text)',
@@ -22,9 +21,8 @@ export default function App({ Component, pageProps }) {
                 },
                 success: { iconTheme: { primary: 'var(--green)', secondary: 'var(--bg-3)' } },
                 error: { iconTheme: { primary: 'var(--red)', secondary: 'var(--bg-3)' } }
-            }
-        }
-        /> <
+            }}
         />
+      </>
     );
 }

@@ -3,6 +3,7 @@ gunicorn
 flask
 flask-cors
 flask-jwt-extended
+flask-limiter
 python-dotenv
 PyJWT
 PyMySQL

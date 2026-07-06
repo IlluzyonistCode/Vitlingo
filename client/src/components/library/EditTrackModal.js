@@ -43,7 +43,7 @@ export default function EditTrackModal({ track, onClose, onSaved }) {
         setSearching(true);
 
         try {
-            const youtubeKey = settings ? .youtube_api_key || undefined;
+            const youtubeKey = settings?.youtube_api_key || undefined;
             
             const r = await api.post(`/tracks/${track.id}/find-on-youtube`, { youtube_api_key: youtubeKey });
 
@@ -51,7 +51,7 @@ export default function EditTrackModal({ track, onClose, onSaved }) {
 
             toast.success('Found a match on YouTube');
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'Search failed');
+            toast.error(err.response?.data?.error || 'Search failed');
         } finally {
             setSearching(false);
         }

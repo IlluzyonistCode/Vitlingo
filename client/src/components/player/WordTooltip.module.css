@@ -1,0 +1,37 @@
+.lineWrap {
+    position: relative;
+    display: inline;
+}
+
+.word {
+    cursor: pointer;
+    border-radius: 3px;
+    transition: background var(--transition);
+}
+
+.word:hover {
+    background: var(--red-dim);
+}
+
+.tooltip {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    margin-top: -8px;
+    background: var(--bg-4);
+    border: 1px solid var(--border-2);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--text);
+    white-space: nowrap;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+    z-index: 50;
+    cursor: pointer;
+}
+
+.tooltipError {
+    color: var(--text-2);
+    font-style: italic;
+    white-space: normal;
+    max-width: 220px;
+}

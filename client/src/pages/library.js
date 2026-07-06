@@ -27,6 +27,28 @@ import ImportModal from '../components/library/ImportModal';
 import PlaylistSidebar from '../components/library/PlaylistSidebar';
 import styles from '../styles/library.module.css';
 
+function loadStoredFilter(key, fallback) {
+    if (typeof window === 'undefined') return fallback;
+
+    try {
+        const raw = localStorage.getItem(key);
+
+        if (raw === null) return fallback;
+
+        return JSON.parse(raw);
+    } catch {
+        return fallback;
+    }
+}
+
+function saveStoredFilter(key, value) {
+    if (typeof window === 'undefined') return;
+
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+}
+
 export default function LibraryPage() {
     const router = useRouter();
 
@@ -39,13 +61,13 @@ export default function LibraryPage() {
     const [playlists, setPlaylists] = useState([]);
     const [selectedPlaylist, setSelectedPlaylist] = useState(null);
     const [search, setSearch] = useState('');
-    const [filterRating, setFilterRating] = useState(0);
-    const [filterFav, setFilterFav] = useState(false);
-    const [filterUnlistened, setFilterUnlistened] = useState(false);
-    const [filterHasVideo, setFilterHasVideo] = useState(null);
-    const [filterHasLyrics, setFilterHasLyrics] = useState(null);
-    const [sort, setSort] = useState('artist');
-    const [order, setOrder] = useState('asc');
+    const [filterRating, setFilterRating] = useState(() => loadStoredFilter('vl_filter_rating', 0));
+    const [filterFav, setFilterFav] = useState(() => loadStoredFilter('vl_filter_fav', false));
+    const [filterUnlistened, setFilterUnlistened] = useState(() => loadStoredFilter('vl_filter_unlistened', false));
+    const [filterHasVideo, setFilterHasVideo] = useState(() => loadStoredFilter('vl_filter_has_video', null));
+    const [filterHasLyrics, setFilterHasLyrics] = useState(() => loadStoredFilter('vl_filter_has_lyrics', null));
+    const [sort, setSort] = useState(() => loadStoredFilter('vl_filter_sort', 'artist'));
+    const [order, setOrder] = useState(() => loadStoredFilter('vl_filter_order', 'asc'));
     const [loading, setLoading] = useState(true);
     const [showAdd, setShowAdd] = useState(false);
     const [showImport, setShowImport] = useState(false);
@@ -54,6 +76,16 @@ export default function LibraryPage() {
     const [batchProgress, setBatchProgress] = useState(null);
     const [lyricsSearching, setLyricsSearching] = useState(false);
     const [lyricsProgress, setLyricsProgress] = useState(null);
+
+    useEffect(() => {
+        saveStoredFilter('vl_filter_rating', filterRating);
+        saveStoredFilter('vl_filter_fav', filterFav);
+        saveStoredFilter('vl_filter_unlistened', filterUnlistened);
+        saveStoredFilter('vl_filter_has_video', filterHasVideo);
+        saveStoredFilter('vl_filter_has_lyrics', filterHasLyrics);
+        saveStoredFilter('vl_filter_sort', sort);
+        saveStoredFilter('vl_filter_order', order);
+    }, [filterRating, filterFav, filterUnlistened, filterHasVideo, filterHasLyrics, sort, order]);
 
     const loadTracks = useCallback(async () => {
         setLoading(true);
@@ -134,7 +166,7 @@ export default function LibraryPage() {
         setBatchProgress(null);
 
         try {
-            const youtubeKey = settings ? .youtube_api_key || undefined;
+            const youtubeKey = settings?.youtube_api_key || undefined;
             
             const start = await api.post('/tracks/find-on-youtube-batch', { limit: 200, youtube_api_key: youtubeKey });
 
@@ -148,7 +180,7 @@ export default function LibraryPage() {
 
             pollBatchProgress();
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'Batch search failed to start');
+            toast.error(err.response?.data?.error || 'Batch search failed to start');
 
             setBatchSearching(false);
         }
@@ -193,10 +225,10 @@ export default function LibraryPage() {
         setLyricsProgress(null);
 
         try {
-            const nativeLang = settings ? .native_lang || 'ru';
-            const openrouterKey = settings ? .openrouter_key || undefined;
-            const musixmatchKey = settings ? .musixmatch_key || undefined;
-            const model = settings ? .openrouter_model || 'deepseek/deepseek-v4-flash';
+            const nativeLang = settings?.native_lang || 'ru';
+            const openrouterKey = settings?.openrouter_key || undefined;
+            const musixmatchKey = settings?.musixmatch_key || undefined;
+            const model = settings?.openrouter_model || 'deepseek/deepseek-v4-flash';
 
             const start = await api.post('/lyrics/fetch-batch', {
                 limit: 50,
@@ -216,7 +248,7 @@ export default function LibraryPage() {
 
             pollLyricsProgress();
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'Lyrics fetch failed to start');
+            toast.error(err.response?.data?.error || 'Lyrics fetch failed to start');
 
             setLyricsSearching(false);
         }
@@ -225,6 +257,7 @@ export default function LibraryPage() {
     const pollLyricsProgress = async () => {
         try {
             const r = await api.get('/lyrics/fetch-batch-progress');
+            
             const data = r.data;
 
             if (data.status === 'idle') {

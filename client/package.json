@@ -5,21 +5,21 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start -p 3000",
+    "start": "next start -p 5004",
     "lint": "next lint"
   },
   "dependencies": {
     "axios": "^1.7.2",
     "clsx": "^2.1.1",
     "lucide-react": "^0.383.0",
-    "next": "^14.2.35",
+    "next": "^15.5.20",
     "react": "^18",
     "react-dom": "^18",
     "react-hot-toast": "^2.4.1",
     "zustand": "^4.5.2"
   },
   "devDependencies": {
-    "eslint": "^8",
+    "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.9"
   }
 }

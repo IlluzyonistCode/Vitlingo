@@ -70,16 +70,26 @@ def translate_with_ai(content_json, target_lang, api_key, model):
 
     return json.dumps(result)
 
-def translate_word_with_ai(word_tr, context_line, target_lang, api_key, model):
+def translate_word_with_ai(word, context_line, target_lang, api_key, model, source_lang='tr'):
     lang_name = LANG_NAMES.get(target_lang, target_lang)
+    source_name = LANG_NAMES.get(source_lang, source_lang)
+    context_snippet = _trim_context_around_word(context_line, word)
 
-    prompt = (
-        f'In this Turkish lyric line: "{context_line}"\n'
-        f'What does the word "{word_tr}" mean in {lang_name}?\n'
-        f'Give a short dictionary-style gloss of 1-4 words only — the '
-        f'base meaning plus grammatical role if relevant (e.g. "hand (locative)"). '
-        f'Do not translate the whole line. Reply with the gloss only, nothing else.'
-    )
+    if context_snippet:
+        prompt = (
+            f'Context snippet: "{context_snippet}"\n'
+            f'What does the {source_name} word "{word}" mean in {lang_name}?\n'
+            f'Give a short dictionary-style gloss of 1-4 words only — the '
+            f'base meaning plus grammatical role if relevant (e.g. "hand (locative)"). '
+            f'Reply with the gloss only, nothing else.'
+        )
+
+    else:
+        prompt = (
+            f'What does the {source_name} word "{word}" mean in {lang_name}?\n'
+            f'Give a short dictionary-style gloss of 1-4 words only. '
+            f'Reply with the gloss only, nothing else.'
+        )
 
     headers = {
         'Authorization': f'Bearer {api_key}',
@@ -107,6 +117,22 @@ def translate_word_with_ai(word_tr, context_line, target_lang, api_key, model):
 
     return gloss
 
+def _trim_context_around_word(context_line, word):
+    if not context_line or not word:
+        return ''
+
+    words = context_line.split()
+    lower_word = word.lower()
+    idx = next((i for i, w in enumerate(words) if lower_word in w.lower()), None)
+
+    if idx is None:
+        return ''
+
+    start = max(0, idx - 2)
+    end = min(len(words), idx + 3)
+
+    return ' '.join(words[start:end])
+
 def translate_words_batch_with_ai(word_contexts, target_lang, api_key, model):
     lang_name = LANG_NAMES.get(target_lang, target_lang)
 
@@ -131,6 +157,7 @@ def translate_words_batch_with_ai(word_contexts, target_lang, api_key, model):
         'HTTP-Referer': 'https://vitlingo.corruptor.pro'
 
     }
+
     body = {
         'model': model,
         'messages': [{'role': 'user', 'content': prompt}],
@@ -209,7 +236,6 @@ def translate_phrases_batch_with_ai(phrases, target_lang, api_key, model):
             result[phrase] = translation.strip()
 
     return result
-
 
 def _extract_error_message(response):
     try:

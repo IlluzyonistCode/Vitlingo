@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import AppLayout from '../components/layout/AppLayout';
 import { useStore } from '../store';
 import { useRequireAuth } from '../hooks/useRequireAuth';
 import api from '../utils/api';
 import toast from 'react-hot-toast';
-import { BookOpen, Clock, Wand2 } from 'lucide-react';
+import { BookOpen, Clock, Wand2, Search, ChevronDown, ChevronRight } from 'lucide-react';
 import styles from '../styles/vocab.module.css';
 
 function toDateOnly(value) {
@@ -28,6 +28,8 @@ export default function VocabPage() {
     const [entryType, setEntryType] = useState('word');
     const [loading, setLoading] = useState(true);
     const [translatingId, setTranslatingId] = useState(null);
+    const [search, setSearch] = useState('');
+    const [collapsed, setCollapsed] = useState({});
 
     useEffect(() => {
         setLoading(true);
@@ -43,9 +45,9 @@ export default function VocabPage() {
     const settings = useStore(s => s.settings);
 
     const retranslate = async word => {
-        const key = settings ? .openrouter_key;
-        const model = settings ? .openrouter_model || 'deepseek/deepseek-v4-flash';
-        const lang = settings ? .native_lang || 'ru';
+        const key = settings?.openrouter_key;
+        const model = settings?.openrouter_model || 'deepseek/deepseek-v4-flash';
+        const lang = settings?.native_lang || 'ru';
 
         if (!key) {
             toast.error('Add your OpenRouter key in Settings first');
@@ -64,10 +66,68 @@ export default function VocabPage() {
 
             toast.success('Translated');
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'Translation failed');
+            toast.error(err.response?.data?.error || 'Translation failed');
         } finally {
             setTranslatingId(null);
         }
+    }
+
+    const filteredWords = useMemo(() => {
+        const q = search.trim().toLowerCase();
+
+        if (!q) return words;
+
+        return words.filter(w =>
+            w.word_tr?.toLowerCase().includes(q) ||
+            w.word_native?.toLowerCase().includes(q) ||
+            w.artist?.toLowerCase().includes(q) ||
+            w.title?.toLowerCase().includes(q)
+        );
+    }, [words, search]);
+
+    const groups = useMemo(() => {
+        const map = new Map();
+
+        for (const w of filteredWords) {
+            const key = `${w.artist} — ${w.title}`;
+
+            if (!map.has(key)) map.set(key, []);
+
+            map.get(key).push(w);
+        }
+
+        return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    }, [filteredWords]);
+
+    const isSearching = search.trim().length > 0;
+
+    const toggleGroup = key => setCollapsed(c => ({ ...c, [key]: !c[key] }));
+
+    const renderRow = w => {
+        const reviewDate = toDateOnly(w.next_review);
+        const isDue = reviewDate <= today;
+
+        return (
+            <tr key={w.id} className={isDue ? styles.due : ''}>
+                <td className={styles.wordTr}>{w.word_tr}</td>
+                <td className={styles.wordNative}>{w.word_native}</td>
+                <td className={`${styles.date} ${isDue ? styles.dateRed : ''}`}>
+                    {reviewDate}
+                </td>
+                <td className={styles.mono}>{w.repetitions}</td>
+                <td className={styles.mono}>{Number(w.ease_factor).toFixed(1)}</td>
+                <td>
+                    <button
+                        className={styles.aiBtn}
+                        onClick={() => retranslate(w)}
+                        disabled={translatingId === w.id}
+                        title='Re-translate with AI'
+                    >
+                        <Wand2 size={13} className={translatingId === w.id ? styles.spin : ''} />
+                    </button>
+                </td>
+            </tr>
+        );
     }
 
     return (
@@ -100,60 +160,61 @@ export default function VocabPage() {
           </button>
         </div>
 
+        <div className={styles.searchRow}>
+          <Search size={14} className={styles.searchIcon} />
+          <input
+            className={styles.searchInput}
+            placeholder='Search word, translation, artist or track...'
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+        </div>
+
         {loading ? (
           <div className={styles.loading}>Loading...</div>
-        ) : words.length === 0 ? (
+        ) : groups.length === 0 ? (
           <div className={styles.empty}>
             <BookOpen size={32} />
-            <p>No {entryType === 'phrase' ? 'phrases' : 'words'} yet.</p>
-            <p className={styles.emptyHint}>
-              Mark tracks as listened — {entryType === 'phrase' ? 'phrases' : 'words'} will be extracted automatically.
-            </p>
+            <p>No {entryType === 'phrase' ? 'phrases' : 'words'} {isSearching ? 'match your search' : 'yet'}.</p>
+            {!isSearching && (
+              <p className={styles.emptyHint}>
+                Mark tracks as listened — {entryType === 'phrase' ? 'phrases' : 'words'} will be extracted automatically.
+              </p>
+            )}
           </div>
         ) : (
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>{entryType === 'phrase' ? 'Turkish line' : 'Turkish'}</th>
-                  <th>Translation</th>
-                  <th>Track</th>
-                  <th>Next review</th>
-                  <th>Reps</th>
-                  <th>EF</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {words.map(w => {
-                  const reviewDate = toDateOnly(w.next_review);
-                  const isDue = reviewDate <= today;
+          <div className={styles.groupsWrap}>
+            {groups.map(([trackKey, groupWords]) => {
+              const isCollapsed = !isSearching && collapsed[trackKey];
 
-                  return (
-                    <tr key={w.id} className={isDue ? styles.due : ''}>
-                      <td className={styles.wordTr}>{w.word_tr}</td>
-                      <td className={styles.wordNative}>{w.word_native}</td>
-                      <td className={styles.track}>{w.artist} — {w.title}</td>
-                      <td className={`${styles.date} ${isDue ? styles.dateRed : ''}`}>
-                        {reviewDate}
-                      </td>
-                      <td className={styles.mono}>{w.repetitions}</td>
-                      <td className={styles.mono}>{Number(w.ease_factor).toFixed(1)}</td>
-                      <td>
-                        <button
-                          className={styles.aiBtn}
-                          onClick={() => retranslate(w)}
-                          disabled={translatingId === w.id}
-                          title='Re-translate with AI'
-                        >
-                          <Wand2 size={13} className={translatingId === w.id ? styles.spin : ''} />
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+              return (
+                <div key={trackKey} className={styles.group}>
+                  <button className={styles.groupHeader} onClick={() => toggleGroup(trackKey)}>
+                    {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                    <span className={styles.groupTitle}>{trackKey}</span>
+                    <span className={styles.groupCount}>{groupWords.length}</span>
+                  </button>
+
+                  {!isCollapsed && (
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>{entryType === 'phrase' ? 'Turkish line' : 'Turkish'}</th>
+                          <th>Translation</th>
+                          <th>Next review</th>
+                          <th>Reps</th>
+                          <th>EF</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {groupWords.map(renderRow)}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

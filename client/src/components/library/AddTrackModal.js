@@ -28,7 +28,7 @@ export default function AddTrackModal({ playlists, onClose, onAdded }) {
 
             onAdded();
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'Failed to add track');
+            toast.error(err.response?.data?.error || 'Failed to add track');
         } finally {
             setLoading(false);
         }

@@ -1,18 +1,14 @@
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/router';
 import AppLayout from '../components/layout/AppLayout';
 import { useRequireAuth } from '../hooks/useRequireAuth';
 import api from '../utils/api';
 import styles from '../styles/stats.module.css';
 
 export default function StatsPage() {
-    const router = useRouter();
-
     const { user } = useRequireAuth();
 
     const [stats, setStats] = useState(null);
     const [vocabStats, setVocabStats] = useState(null);
-
 
     useEffect(() => {
         api.get('/stats/').then(r => setStats(r.data)).catch(() => {})
@@ -27,7 +23,16 @@ export default function StatsPage() {
         <h1 className={styles.title}>Stats</h1>
 
         <div className={styles.topRow}>
-          <StatCard value={stats.streak} label='Day streak' accent />
+          <div className={`${styles.statCard} ${styles.statAccent}`}>
+            <div className={styles.streakRow}>
+              <span className={styles.statValue}>{stats.streak}</span>
+              {stats.streak_frozen && <span className={styles.freezeBadge} title='Streak freeze used — one missed day forgiven'>🧊</span>}
+            </div>
+            <div className={styles.statLabel}>Day streak</div>
+            {stats.longest_streak > stats.streak && (
+              <div className={styles.streakBest}>Best: {stats.longest_streak}</div>
+            )}
+          </div>
           <StatCard value={stats.listened} label='Tracks listened' />
           <StatCard value={stats.favorites} label='Favorites' />
           <StatCard value={stats.sessions} label='Train sessions' />
@@ -39,6 +44,24 @@ export default function StatsPage() {
           <div className={styles.card}>
             <div className={styles.cardTitle}>Recent activity</div>
             <ActivityGrid data={stats.activity} />
+          </div>
+        </div>
+
+        <div className={styles.row}>
+          <div className={styles.card}>
+            <div className={styles.cardTitle}>
+              Achievements
+              <span className={styles.achieveCount}>{stats.achievements_unlocked} / {stats.achievements_total}</span>
+            </div>
+            <div className={styles.achieveGrid}>
+              {stats.achievements.map(a => (
+                <div key={a.id} className={`${styles.achieve} ${a.unlocked ? styles.achieveUnlocked : styles.achieveLocked}`}>
+                  <div className={styles.achieveIcon}>{a.unlocked ? '🏆' : '🔒'}</div>
+                  <div className={styles.achieveLabel}>{a.label}</div>
+                  <div className={styles.achieveDesc}>{a.desc}</div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -115,12 +138,12 @@ export default function StatsPage() {
         </div>
       </div>
     </AppLayout>
-    )
+    );
 }
 
-function StatCard({ value, label, accent }) {
+function StatCard({ value, label }) {
     return (
-        <div className={`${styles.statCard} ${accent ? styles.statAccent : ''}`}>
+        <div className={styles.statCard}>
       <div className={styles.statValue}>{value}</div>
       <div className={styles.statLabel}>{label}</div>
     </div>
@@ -137,12 +160,12 @@ function ActivityGrid({ data }) {
 
     for (let i = 364; i >= 0; i--) {
         const d = new Date(today);
-
         d.setDate(d.getDate() - i);
 
         const key = d.toISOString().slice(0, 10);
         const xp = days[key] || 0;
         const level = xp === 0 ? 0 : xp < 30 ? 1 : xp < 80 ? 2 : xp < 150 ? 3 : 4;
+
         cells.push({ key, level, xp });
     }
 

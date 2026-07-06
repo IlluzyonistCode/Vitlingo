@@ -1,8 +1,9 @@
 import os
-from flask import Flask
+from flask import Flask, jsonify
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
-from db.connection import init_db
+from db.connection import init_db, get_db
+from extensions import limiter
 from routes.auth import auth_bp
 from routes.tracks import tracks_bp
 from routes.lyrics import lyrics_bp
@@ -19,6 +20,8 @@ app.config['JWT_DECODE_LEEWAY'] = 120
 
 JWTManager(app)
 
+limiter.init_app(app)
+
 init_db()
 
 app.register_blueprint(auth_bp, url_prefix='/api/auth')
@@ -27,6 +30,17 @@ app.register_blueprint(lyrics_bp, url_prefix='/api/lyrics')
 app.register_blueprint(train_bp, url_prefix='/api/train')
 app.register_blueprint(stats_bp, url_prefix='/api/stats')
 app.register_blueprint(vocab_bp, url_prefix='/api/vocab')
+
+@app.get('/api/health')
+def health():
+    try:
+        with get_db() as conn:
+            cur = conn.cursor()
+            cur.execute('SELECT 1')
+
+        return jsonify(status='ok', db='connected')
+    except Exception as e:
+        return jsonify(status='error', db='disconnected', detail=str(e)), 503
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=os.environ.get('FLASK_DEBUG', 'false') == 'true')

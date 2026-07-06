@@ -30,7 +30,7 @@ export default function LoginPage() {
 
             router.replace('/library');
         } catch (err) {
-            toast.error(err.response ? .data ? .error || 'Something went wrong');
+            toast.error(err.response?.data?.error || 'Something went wrong');
         } finally {
             setLoading(false);
         }

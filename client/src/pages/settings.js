@@ -46,7 +46,7 @@ export default function SettingsPage() {
     localStorage.setItem('vl_native_lang', nativeLang);
 
     toast.success('Settings saved');
-  }
+  };
 
   return (
     <AppLayout>

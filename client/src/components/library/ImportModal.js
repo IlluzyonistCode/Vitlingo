@@ -32,12 +32,12 @@ export default function ImportModal({ playlists, onClose, onImported }) {
         }
     }
 
-    const onFileInputChange = e => handleFile(e.target.files ? . [0]);
+    const onFileInputChange = e => handleFile(e.target.files?. [0]);
 
     const onDrop = e => {
         e.preventDefault();
 
-        handleFile(e.dataTransfer.files ? . [0]);
+        handleFile(e.dataTransfer.files?. [0]);
     }
 
     const submit = async e => {

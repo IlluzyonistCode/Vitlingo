@@ -2,11 +2,13 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 from werkzeug.security import generate_password_hash, check_password_hash
 from db.connection import get_db
+from extensions import limiter
 
 auth_bp = Blueprint('auth', __name__)
 
 
 @auth_bp.post('/register')
+@limiter.limit('5 per hour')
 def register():
     data = request.json
     email = (data.get('email') or '').strip().lower()
@@ -39,6 +41,7 @@ def register():
     return jsonify(token=token, email=email), 201
 
 @auth_bp.post('/login')
+@limiter.limit('10 per minute')
 def login():
     data = request.json
     email = (data.get('email') or '').strip().lower()

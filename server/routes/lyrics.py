@@ -4,7 +4,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db.connection import get_db
 from services.lyrics_fetcher import fetch_lyrics_all_sources
-from services.ai_translator import translate_with_ai, AiTranslationError
+from services.ai_translator import translate_with_ai, translate_word_with_ai, AiTranslationError
 
 lyrics_bp = Blueprint('lyrics', __name__)
 
@@ -345,3 +345,32 @@ def _run_lyrics_batch(user_id, tracks, target_lang, openrouter_key, musixmatch_k
     with _lyrics_batch_lock:
         _lyrics_batch_progress[user_id]['status'] = 'done'
         _lyrics_batch_progress[user_id]['current_query'] = None
+
+@lyrics_bp.post('/translate-word')
+@jwt_required()
+def translate_word_tooltip():
+    user_id = int(get_jwt_identity())
+    data = request.json or {}
+    word = (data.get('word') or '').strip()
+    context_line = (data.get('context_line') or '').strip()
+    direction = data.get('direction', 'tr_to_native')
+    target_lang = data.get('target_lang', 'ru')
+    openrouter_key = data.get('openrouter_key')
+    model = data.get('model', 'deepseek/deepseek-v4-flash')
+
+    if not word:
+        return jsonify(error='word is required'), 400
+
+    if not openrouter_key:
+        return jsonify(error='OpenRouter key required for word lookup'), 400
+
+    try:
+        if direction == 'native_to_tr':
+            gloss = translate_word_with_ai(word, context_line, 'tr', openrouter_key, model, source_lang=target_lang)
+        
+        else:
+            gloss = translate_word_with_ai(word, context_line, target_lang, openrouter_key, model, source_lang='tr')
+    except AiTranslationError as e:
+        return jsonify(error=str(e)), 502
+
+    return jsonify(word=word, gloss=gloss)

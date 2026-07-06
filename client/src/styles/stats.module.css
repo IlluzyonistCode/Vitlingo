@@ -197,3 +197,71 @@
     font-size: 11px;
     color: var(--text-3);
 }
+
+.streakRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.freezeBadge {
+    font-size: 18px;
+    line-height: 1;
+}
+
+.streakBest {
+    font-size: 11px;
+    color: var(--text-3);
+    margin-top: 2px;
+}
+
+.achieveCount {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-3);
+}
+
+.achieveGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.achieve {
+    border-radius: var(--radius);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    border: 1px solid var(--border);
+}
+
+.achieveUnlocked {
+    background: var(--red-dim);
+    border-color: var(--red);
+}
+
+.achieveLocked {
+    background: var(--bg-2);
+    opacity: 0.5;
+}
+
+.achieveIcon {
+    font-size: 20px;
+    line-height: 1;
+    margin-bottom: 4px;
+}
+
+.achieveLabel {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.achieveDesc {
+    font-size: 11px;
+    color: var(--text-3);
+    line-height: 1.4;
+}
