@@ -33,7 +33,7 @@ def get_db():
         yield conn
 
         conn.commit()
-    except Exception:
+    except:
         conn.rollback()
 
         raise

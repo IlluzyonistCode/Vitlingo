@@ -71,7 +71,7 @@ def start_session():
                     if isinstance(raw, str):
                         try:
                             raw = json.loads(raw)
-                        except Exception:
+                        except:
                             raw = []
 
                     lines_map[tid] = raw

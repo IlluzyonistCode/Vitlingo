@@ -170,7 +170,7 @@ def _translate_words_via_wiktionary(candidates):
 
             try:
                 result = future.result()
-            except Exception:
+            except:
                 result = None
 
             if result:
@@ -223,7 +223,7 @@ def _parse_content(raw):
     if isinstance(raw, str):
         try:
             return json.loads(raw)
-        except Exception:
+        except:
             return [{'text': l} for l in raw.split('\n') if l.strip()]
 
     return []
@@ -330,7 +330,7 @@ def _lookup_wiktionary(word):
         )
 
         return _parse_wikitext_definition(wikitext)
-    except Exception:
+    except:
         pass
 
 def _parse_wikitext_definition(wikitext):

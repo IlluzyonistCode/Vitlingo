@@ -174,7 +174,7 @@ def translate_words_batch_with_ai(word_contexts, target_lang, api_key, model):
 
     try:
         index_to_gloss = json.loads(raw_text)
-    except Exception:
+    except:
         raise AiTranslationError('Model did not return valid JSON for the word batch')
 
     result = {}
@@ -224,7 +224,7 @@ def translate_phrases_batch_with_ai(phrases, target_lang, api_key, model):
 
     try:
         index_to_translation = json.loads(raw_text)
-    except Exception:
+    except:
         raise AiTranslationError('Model did not return valid JSON for the phrase batch')
 
     result = {}
@@ -244,7 +244,7 @@ def _extract_error_message(response):
 
         if msg:
             return f'OpenRouter error ({response.status_code}): {msg}'
-    except Exception:
+    except:
         pass
 
     return f'OpenRouter request failed with status {response.status_code}'

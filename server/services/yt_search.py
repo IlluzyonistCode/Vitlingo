@@ -110,5 +110,5 @@ def _search_via_official_api(query, api_key):
             return
 
         return items[0]['id']['videoId']
-    except Exception:
+    except:
         pass

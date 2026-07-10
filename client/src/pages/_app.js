@@ -1,4 +1,5 @@
 import '../styles/globals.css';
+import Head from 'next/head';
 import { useEffect } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { useStore } from '../store';
@@ -10,6 +11,9 @@ export default function App({ Component, pageProps }) {
 
     return (
       <>
+        <Head>
+          <title>Vitlingo — Learn Turkish through music</title>
+        </Head>
         <Component {...pageProps} />
         <Toaster position='top-right'
           toastOptions={{

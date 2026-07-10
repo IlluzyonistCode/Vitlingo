@@ -38,7 +38,7 @@ def get_lyrics(track_id):
         if isinstance(row.get('content'), str):
             try:
                 row['content'] = json.loads(row['content'])
-            except Exception:
+            except:
                 pass
 
         result.append(row)
@@ -88,7 +88,7 @@ def fetch_lyrics(track_id):
                 if isinstance(row.get('content'), str):
                     try:
                         row['content'] = json.loads(row['content'])
-                    except Exception:
+                    except:
                         pass
 
                 saved.append(row)
@@ -129,7 +129,7 @@ def translate_ai(track_id):
     if isinstance(raw_content, str):
         try:
             raw_content = json.loads(raw_content)
-        except Exception:
+        except:
             pass
 
     try:
@@ -154,7 +154,7 @@ def translate_ai(track_id):
     if isinstance(row.get('content'), str):
         try:
             row['content'] = json.loads(row['content'])
-        except Exception:
+        except:
             pass
 
     return jsonify(row)
@@ -195,7 +195,7 @@ def edit_lyrics(track_id):
     if isinstance(row.get('content'), str):
         try:
             row['content'] = json.loads(row['content'])
-        except Exception:
+        except:
             pass
 
     return jsonify(row)
@@ -313,7 +313,7 @@ def _run_lyrics_batch(user_id, tracks, target_lang, openrouter_key, musixmatch_k
                 if isinstance(raw_content, str):
                     try:
                         raw_content = json.loads(raw_content)
-                    except Exception:
+                    except:
                         pass
 
                 try:

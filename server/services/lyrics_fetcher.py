@@ -25,6 +25,8 @@ META_LINE_PATTERNS = [
     re.compile(r'^\d+$')
 ]
 
+LRC_LINE_RE = re.compile(r'^\[(\d{2}):(\d{2})[.:](\d{2,3})\](.*)$')
+
 
 def _is_meta_line(text, is_first_lines=False):
     stripped = text.strip()
@@ -55,22 +57,113 @@ def _strip_leading_meta(lines):
 def fetch_lyrics_all_sources(artist, title, lang, musixmatch_key=None):
     results = []
 
-    tr_lines = _fetch_musixmatch_original(artist, title, musixmatch_key)
+    lrclib_lines = _fetch_lrclib(artist, title)
 
-    if tr_lines:
-        results.append({'lang': 'tr', 'source': 'musixmatch', 'content': json.dumps(tr_lines)})
+    if lrclib_lines:
+        results.append({'lang': 'tr', 'source': 'lrclib', 'content': json.dumps(lrclib_lines)})
 
-    if not tr_lines:
-        genius_lines = _fetch_genius_no_key(artist, title)
+    else:
+        tr_lines = _fetch_musixmatch_original(artist, title, musixmatch_key)
 
-        if genius_lines:
-            results.append({'lang': 'tr', 'source': 'genius', 'content': json.dumps(genius_lines)})
+        if tr_lines:
+            results.append({'lang': 'tr', 'source': 'musixmatch', 'content': json.dumps(tr_lines)})
+
+        if not tr_lines:
+            genius_lines = _fetch_genius_no_key(artist, title)
+
+            if genius_lines:
+                results.append({'lang': 'tr', 'source': 'genius', 'content': json.dumps(genius_lines)})
 
     lt_results = _fetch_lyricstranslate(artist, title, lang)
 
     results.extend(lt_results)
 
     return results
+
+def _fetch_lrclib(artist, title):
+    try:
+        r = requests.get(
+            'https://lrclib.net/api/search',
+            params={'artist_name': artist, 'track_name': title},
+            headers=HEADERS,
+            timeout=8
+        )
+
+        if r.status_code != 200:
+            return
+
+        candidates = r.json()
+
+        if not candidates:
+            return
+
+        best = _pick_best_lrclib_match(candidates, artist, title)
+
+        if not best:
+            return
+
+        synced = best.get('syncedLyrics')
+
+        if synced:
+            lines = _parse_lrc(synced)
+
+            if lines:
+                return lines
+
+        plain = best.get('plainLyrics')
+
+        if plain:
+            lines = [{'text': l.strip(), 'time': None} for l in plain.split('\n') if l.strip()]
+            lines = _strip_leading_meta(lines)
+
+            return lines if lines else None
+
+        return
+    except:
+        return
+
+def _pick_best_lrclib_match(candidates, artist, title):
+    norm_artist = _normalize(artist)
+    norm_title = _normalize(title)
+
+    exact = [
+        c for c in candidates
+        if _normalize(c.get('artistName', '')) == norm_artist
+        and _normalize(c.get('trackName', '')) == norm_title
+    ]
+
+    pool = exact if exact else candidates
+    synced_first = [c for c in pool if c.get('syncedLyrics')]
+
+    if synced_first:
+        return synced_first[0]
+
+    return pool[0] if pool else None
+
+def _normalize(s):
+    return re.sub(r'[^a-z0-9]+', '', (s or '').lower())
+
+def _parse_lrc(lrc_text):
+    lines = []
+
+    for raw_line in lrc_text.split('\n'):
+        match = LRC_LINE_RE.match(raw_line.strip())
+
+        if not match:
+            continue
+
+        minutes, seconds, frac, text = match.groups()
+        text = text.strip()
+
+        if not text:
+            continue
+
+        frac_ms = frac if len(frac) == 3 else frac + '0'
+        time_sec = int(minutes) * 60 + int(seconds) + int(frac_ms) / 1000
+
+        lines.append({'text': text, 'time': round(time_sec, 2)})
+
+    return _strip_leading_meta(lines)
 
 def _fetch_musixmatch_original(artist, title, api_key):
     if not api_key:
@@ -92,7 +185,7 @@ def _fetch_musixmatch_original(artist, title, api_key):
         lines = [{'text': l, 'time': None} for l in lines]
 
         return _strip_leading_meta(lines)
-    except Exception:
+    except:
         return
 
 def _fetch_genius_no_key(artist, title):
@@ -144,7 +237,7 @@ def _fetch_genius_no_key(artist, title):
         lines = _strip_leading_meta(lines)
 
         return lines if lines else None
-    except Exception:
+    except:
         pass
 
 def _fetch_lyricstranslate(artist, title, target_lang):
@@ -212,7 +305,7 @@ def _fetch_lyricstranslate(artist, title, target_lang):
                             'source': 'lyricstranslate',
                             'content': json.dumps(tr_lines)
                         })
-    except Exception:
+    except:
         pass
 
     return results
@@ -242,5 +335,5 @@ def _detect_page_lang(soup):
             for code, name in LANG_CODES.items():
                 if name in text:
                     return code
-    except Exception:
+    except:
         pass

@@ -37,6 +37,8 @@ export default function PlayerPage() {
     const transScrollRef = useRef(null);
     const syncingScroll = useRef(false);
     const ytReadyRef = useRef(false);
+    const lineRefsOrig = useRef([]);
+    const lastSyncedLineRef = useRef(null);
 
     const [lyrics, setLyrics] = useState([]);
     const [activeLine, setActiveLine] = useState(null);
@@ -63,6 +65,31 @@ export default function PlayerPage() {
     const aiModel = settings?.openrouter_model || 'deepseek/deepseek-v4-flash';
     const musixmatchKey = settings?.musixmatch_key || undefined;
 
+    const toLines = raw => {
+        if (!raw) return [];
+
+        if (Array.isArray(raw)) return raw;
+
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return [];
+        }
+    }
+
+    const ORIG_SOURCE_PREF = ['lrclib', 'musixmatch', 'genius', 'lyricstranslate', 'custom'];
+
+    const origLyric = ORIG_SOURCE_PREF
+        .map(src => lyrics.find(l => l.lang === 'tr' && l.source === src))
+        .find(Boolean) || lyrics.find(l => l.lang === 'tr');
+
+    const transLyric = lyrics.find(l => l.lang === selectedLang && l.source === selectedSource);
+
+    const origLines = toLines(origLyric?.content);
+    const transLines = toLines(transLyric?.content);
+
+    const hasSync = origLyric?.source === 'lrclib' && origLines.some(l => typeof l === 'object' && typeof l.time === 'number');
+
     useEffect(() => {
         if (!settings) return;
 
@@ -74,6 +101,9 @@ export default function PlayerPage() {
 
         setLyrics([]);
         setActiveLine(null);
+        
+        lastSyncedLineRef.current = null;
+        lineRefsOrig.current = [];
 
         api.get(`/lyrics/${currentTrack.id}`)
             .then(r => {
@@ -259,6 +289,55 @@ export default function PlayerPage() {
         }
     }, []);
 
+    useEffect(() => {
+        if (!hasSync || !playing) return;
+
+        const interval = setInterval(() => {
+            if (!ytReadyRef.current || !ytRef.current) return;
+
+            const time = ytRef.current.getCurrentTime();
+
+            let idx = -1;
+
+            for (let i = 0; i < origLines.length; i++) {
+                const lineTime = typeof origLines[i] === 'object' ? origLines[i].time : null;
+
+                if (lineTime == null) continue;
+
+                if (lineTime <= time) idx = i;
+
+                else break;
+            }
+
+            if (idx !== -1 && idx !== lastSyncedLineRef.current) {
+                lastSyncedLineRef.current = idx;
+
+                setActiveLine(idx);
+
+                const el = lineRefsOrig.current[idx];
+
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 250);
+
+        return () => clearInterval(interval);
+    }, [hasSync, playing, origLines]);
+
+    const handleLineClick = i => {
+        setActiveLine(i);
+
+        if (hasSync && ytReadyRef.current) {
+            const line = origLines[i];
+            const time = typeof line === 'object' ? line.time : null;
+
+            if (time != null) {
+                lastSyncedLineRef.current = i;
+
+                ytRef.current.seekTo(time, true);
+            }
+        }
+    }
+
     const fetchLyrics = async () => {
         setFetching(true);
 
@@ -430,24 +509,6 @@ export default function PlayerPage() {
         requestAnimationFrame(() => { syncingScroll.current = false });
     }
 
-    const origLyric = lyrics.find(l => l.lang === 'tr');
-    const transLyric = lyrics.find(l => l.lang === selectedLang && l.source === selectedSource);
-
-    const toLines = raw => {
-        if (!raw) return [];
-
-        if (Array.isArray(raw)) return raw;
-
-        try {
-          return JSON.parse(raw);
-        } catch {
-          return [];
-        }
-    }
-
-    const origLines = toLines(origLyric?.content);
-    const transLines = toLines(transLyric?.content);
-
     const uniqueSources = [...new Set(lyrics.filter(l => l.lang !== 'tr').map(l => l.source))];
     const uniqueLangs = [...new Set(lyrics.filter(l => l.lang !== 'tr').map(l => l.lang))];
 
@@ -594,7 +655,10 @@ export default function PlayerPage() {
 
           <div className={styles.lyricsColumns}>
             <div className={styles.column}>
-              <div className={styles.colHeader}>Turkish (original)</div>
+              <div className={styles.colHeader}>
+                Turkish (original)
+                {hasSync && <span className={styles.sourceTag} title='Synced via lrclib — auto-scrolls with playback'>synced</span>}
+              </div>
               <div className={styles.lines} ref={origScrollRef} onScroll={handleScroll('orig')}>
                 {origLines.length === 0 ? (
                   <div className={styles.noLyrics}>No lyrics — click Fetch</div>
@@ -604,8 +668,9 @@ export default function PlayerPage() {
                   return (
                     <div
                       key={i}
+                      ref={el => { lineRefsOrig.current[i] = el }}
                       className={`${styles.line} ${activeLine === i ? styles.activeLine : ''} ${hoveredLine === i ? styles.hoveredLine : ''}`}
-                      onClick={() => setActiveLine(i)}
+                      onClick={() => handleLineClick(i)}
                       onMouseEnter={() => setHoveredLine(i)}
                       onMouseLeave={() => setHoveredLine(null)}
                     >
@@ -640,7 +705,7 @@ export default function PlayerPage() {
                     <div
                       key={i}
                       className={`${styles.line} ${activeLine === i ? styles.activeLine : ''} ${hoveredLine === i ? styles.hoveredLine : ''}`}
-                      onClick={() => setActiveLine(i)}
+                      onClick={() => handleLineClick(i)}
                       onMouseEnter={() => setHoveredLine(i)}
                       onMouseLeave={() => setHoveredLine(null)}
                     >
