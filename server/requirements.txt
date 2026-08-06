@@ -4,8 +4,10 @@ flask
 flask-cors
 flask-jwt-extended
 flask-limiter
+flask-socketio
 python-dotenv
 PyJWT
 PyMySQL
+redis
 requests
 werkzeug

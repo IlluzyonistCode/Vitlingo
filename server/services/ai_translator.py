@@ -8,7 +8,8 @@ LANG_NAMES = {
     'en': 'English',
     'de': 'German',
     'fr': 'French',
-    'es': 'Spanish'
+    'es': 'Spanish',
+    'tr': 'Turkish'
 }
 
 
@@ -16,7 +17,7 @@ class AiTranslationError(Exception):
     pass
 
 
-def translate_with_ai(content_json, target_lang, api_key, model):
+def translate_with_ai(content_json, target_lang, api_key, model, source_lang='tr'):
     if isinstance(content_json, str):
         lines = json.loads(content_json)
 
@@ -24,6 +25,7 @@ def translate_with_ai(content_json, target_lang, api_key, model):
         lines = content_json
 
     lang_name = LANG_NAMES.get(target_lang, target_lang)
+    source_name = LANG_NAMES.get(source_lang, source_lang)
 
     original_text = '\n'.join(
         l['text'] if isinstance(l, dict) else str(l)
@@ -31,7 +33,7 @@ def translate_with_ai(content_json, target_lang, api_key, model):
     )
 
     prompt = (
-        f'Translate the following Turkish song lyrics to {lang_name}. '
+        f'Translate the following {source_name} song lyrics to {lang_name}. '
         f'Preserve line breaks exactly. Return ONLY the translation, one line per original line, '
         f'no explanations, no numbering.\n\n{original_text}'
     )

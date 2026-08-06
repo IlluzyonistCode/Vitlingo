@@ -75,6 +75,7 @@ def init_db():
                 is_favorite  TINYINT(1) DEFAULT 0,
                 is_listened  TINYINT(1) DEFAULT 0,
                 listened_at  DATETIME,
+                origin_lang  VARCHAR(10) NOT NULL DEFAULT 'tr',
                 created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uq_track (user_id, artist, title),
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,

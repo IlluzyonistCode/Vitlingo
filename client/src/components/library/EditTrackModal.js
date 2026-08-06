@@ -6,14 +6,20 @@ import { extractYtId } from '../../utils/yt';
 import { useStore } from '../../store';
 import styles from './Modal.module.css';
 
+const LANG_LABELS = { ru: 'Russian', en: 'English', de: 'German', fr: 'French', es: 'Spanish' };
+
 export default function EditTrackModal({ track, onClose, onSaved }) {
     const settings = useStore(s => s.settings);
 
     const [artist, setArtist] = useState(track.artist);
     const [title, setTitle] = useState(track.title);
     const [ytUrl, setYtUrl] = useState(track.yt_id || '');
+    const [originLang, setOriginLang] = useState(track.origin_lang || 'tr');
     const [loading, setLoading] = useState(false);
     const [searching, setSearching] = useState(false);
+
+    const nativeLang = settings?.native_lang || 'ru';
+    const nativeLabel = LANG_LABELS[nativeLang] || nativeLang.toUpperCase();
 
     const submit = async e => {
         e.preventDefault();
@@ -26,7 +32,8 @@ export default function EditTrackModal({ track, onClose, onSaved }) {
             const r = await api.patch(`/tracks/${track.id}`, {
                 artist: artist.trim(),
                 title: title.trim(),
-                yt_id: ytId || null
+                yt_id: ytId || null,
+                origin_lang: originLang
             });
 
             toast.success('Track updated');
@@ -98,6 +105,15 @@ export default function EditTrackModal({ track, onClose, onSaved }) {
               <Search size={15} />
             </button>
           </div>
+          <label className={styles.label}>Track language</label>
+          <select
+            className={styles.select}
+            value={originLang}
+            onChange={e => setOriginLang(e.target.value)}
+          >
+            <option value='tr'>Turkish song → translate to {nativeLabel}</option>
+            <option value={nativeLang}>{nativeLabel} song → translate to Turkish</option>
+          </select>
           <button className={styles.btn} type='submit' disabled={loading}>
             {loading ? 'Saving...' : 'Save changes'}
           </button>

@@ -23,6 +23,7 @@ ACHIEVEMENTS = [
     {'id': 'favorites_20', 'label': 'Curator', 'desc': 'Favorite 20 tracks', 'check': lambda s: s['favorites'] >= 20}
 ]
 
+
 @stats_bp.get('/')
 @jwt_required()
 def get_stats():

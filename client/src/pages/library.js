@@ -4,6 +4,7 @@ import AppLayout from '../components/layout/AppLayout';
 import { useStore } from '../store';
 import { useRequireAuth } from '../hooks/useRequireAuth';
 import api from '../utils/api';
+import { getSocket } from '../utils/socket';
 import toast from 'react-hot-toast';
 import {
     Plus,
@@ -19,13 +20,16 @@ import {
     Filter,
     Edit2,
     Film,
-    FileText
+    FileText,
+    Languages
 } from 'lucide-react';
 import AddTrackModal from '../components/library/AddTrackModal';
 import EditTrackModal from '../components/library/EditTrackModal';
 import ImportModal from '../components/library/ImportModal';
 import PlaylistSidebar from '../components/library/PlaylistSidebar';
 import styles from '../styles/library.module.css';
+
+const LANG_LABELS = { ru: 'Russian', en: 'English', de: 'German', fr: 'French', es: 'Spanish' };
 
 function loadStoredFilter(key, fallback) {
     if (typeof window === 'undefined') return fallback;
@@ -56,6 +60,8 @@ export default function LibraryPage() {
 
     const setCurrentTrack = useStore(s => s.setCurrentTrack);
     const settings = useStore(s => s.settings);
+    const nativeLangCode = settings?.native_lang || 'ru';
+    const nativeLabel = LANG_LABELS[nativeLangCode] || nativeLangCode.toUpperCase();
 
     const [tracks, setTracks] = useState([]);
     const [playlists, setPlaylists] = useState([]);
@@ -66,6 +72,7 @@ export default function LibraryPage() {
     const [filterUnlistened, setFilterUnlistened] = useState(() => loadStoredFilter('vl_filter_unlistened', false));
     const [filterHasVideo, setFilterHasVideo] = useState(() => loadStoredFilter('vl_filter_has_video', null));
     const [filterHasLyrics, setFilterHasLyrics] = useState(() => loadStoredFilter('vl_filter_has_lyrics', null));
+    const [filterDirection, setFilterDirection] = useState(() => loadStoredFilter('vl_filter_direction', null));
     const [sort, setSort] = useState(() => loadStoredFilter('vl_filter_sort', 'artist'));
     const [order, setOrder] = useState(() => loadStoredFilter('vl_filter_order', 'asc'));
     const [loading, setLoading] = useState(true);
@@ -76,6 +83,19 @@ export default function LibraryPage() {
     const [batchProgress, setBatchProgress] = useState(null);
     const [lyricsSearching, setLyricsSearching] = useState(false);
     const [lyricsProgress, setLyricsProgress] = useState(null);
+    const [lyricsPendingCount, setLyricsPendingCount] = useState(null);
+    const [lyricsLimit, setLyricsLimit] = useState(50);
+
+    const loadLyricsPendingCount = useCallback(async () => {
+        try {
+            const r = await api.get('/lyrics/pending-count', { params: { target_lang: nativeLangCode } });
+
+            setLyricsPendingCount(r.data.count);
+            setLyricsLimit(prev => Math.min(Math.max(prev, 50), Math.max(r.data.count, 50)));
+        } catch {}
+    }, [nativeLangCode]);
+
+    useEffect(() => { loadLyricsPendingCount() }, [loadLyricsPendingCount]);
 
     useEffect(() => {
         saveStoredFilter('vl_filter_rating', filterRating);
@@ -83,9 +103,10 @@ export default function LibraryPage() {
         saveStoredFilter('vl_filter_unlistened', filterUnlistened);
         saveStoredFilter('vl_filter_has_video', filterHasVideo);
         saveStoredFilter('vl_filter_has_lyrics', filterHasLyrics);
+        saveStoredFilter('vl_filter_direction', filterDirection);
         saveStoredFilter('vl_filter_sort', sort);
         saveStoredFilter('vl_filter_order', order);
-    }, [filterRating, filterFav, filterUnlistened, filterHasVideo, filterHasLyrics, sort, order]);
+    }, [filterRating, filterFav, filterUnlistened, filterHasVideo, filterHasLyrics, filterDirection, sort, order]);
 
     const loadTracks = useCallback(async () => {
         setLoading(true);
@@ -100,6 +121,7 @@ export default function LibraryPage() {
             if (filterUnlistened) params.unlistened = '1';
             if (filterHasVideo !== null) params.has_video = filterHasVideo;
             if (filterHasLyrics !== null) params.has_lyrics = filterHasLyrics;
+            if (filterDirection) params.direction = filterDirection;
 
             const r = await api.get('/tracks/', { params });
 
@@ -109,7 +131,7 @@ export default function LibraryPage() {
         } finally {
             setLoading(false);
         }
-    }, [selectedPlaylist, search, filterRating, filterFav, filterUnlistened, filterHasVideo, filterHasLyrics, sort, order]);
+    }, [selectedPlaylist, search, filterRating, filterFav, filterUnlistened, filterHasVideo, filterHasLyrics, filterDirection, sort, order]);
 
     useEffect(() => { loadTracks() }, [loadTracks]);
 
@@ -167,18 +189,14 @@ export default function LibraryPage() {
 
         try {
             const youtubeKey = settings?.youtube_api_key || undefined;
-            
-            const start = await api.post('/tracks/find-on-youtube-batch', { limit: 200, youtube_api_key: youtubeKey });
+
+            const start = await api.post('/tracks/find-on-youtube-batch', { limit: 100, youtube_api_key: youtubeKey });
 
             if (start.data.total === 0) {
                 toast.success('All tracks already have a YouTube link');
 
                 setBatchSearching(false);
-
-                return;
             }
-
-            pollBatchProgress();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Batch search failed to start');
 
@@ -186,39 +204,21 @@ export default function LibraryPage() {
         }
     }
 
-    const pollBatchProgress = async () => {
-        try {
-            const r = await api.get('/tracks/find-on-youtube-progress');
-            const data = r.data;
+    const onYoutubeBatchProgress = useCallback(data => {
+        if (!data || data.status === 'idle') return;
 
-            if (data.status === 'idle') {
-                setBatchSearching(false);
+        setBatchProgress(data);
 
-                return;
-            }
+        if (data.status === 'running') return;
 
-            setBatchProgress(data);
+        if (data.stopped_early) toast.error(`Stopped after ${data.found} found — YouTube is likely rate limiting, wait a few minutes before trying again`);
+        
+        else toast.success(`Found ${data.found} of ${data.processed} — run again for more`);
 
-            if (data.status === 'running') {
-                setTimeout(pollBatchProgress, 1000);
+        setBatchSearching(false);
 
-                return;
-            }
-
-            if (data.stopped_early)
-                toast.error(`Stopped after ${data.found} found — YouTube is likely rate limiting, wait a few minutes before trying again`);
-
-            else toast.success(`Found ${data.found} of ${data.processed} — run again for more`);
-
-            setBatchSearching(false);
-
-            loadTracks();
-        } catch (err) {
-            toast.error('Lost connection to search progress');
-
-            setBatchSearching(false);
-        }
-    }
+        loadTracks();
+    }, [loadTracks]);
 
     const runBatchLyricsFetch = async () => {
         setLyricsSearching(true);
@@ -231,7 +231,7 @@ export default function LibraryPage() {
             const model = settings?.openrouter_model || 'deepseek/deepseek-v4-flash';
 
             const start = await api.post('/lyrics/fetch-batch', {
-                limit: 50,
+                limit: lyricsLimit,
                 target_lang: nativeLang,
                 openrouter_key: openrouterKey,
                 musixmatch_key: musixmatchKey,
@@ -242,11 +242,7 @@ export default function LibraryPage() {
                 toast.success('All tracks already have lyrics and a translation');
 
                 setLyricsSearching(false);
-
-                return;
             }
-
-            pollLyricsProgress();
         } catch (err) {
             toast.error(err.response?.data?.error || 'Lyrics fetch failed to start');
 
@@ -254,35 +250,31 @@ export default function LibraryPage() {
         }
     }
 
-    const pollLyricsProgress = async () => {
-        try {
-            const r = await api.get('/lyrics/fetch-batch-progress');
-            
-            const data = r.data;
+    const onLyricsBatchProgress = useCallback(data => {
+        if (!data || data.status === 'idle') return;
 
-            if (data.status === 'idle') {
-                setLyricsSearching(false);
+        setLyricsProgress(data);
 
-                return;
-            }
+        if (data.status === 'running') return;
 
-            setLyricsProgress(data);
+        toast.success(`Found lyrics/translation for ${data.found} of ${data.processed} — run again for more`);
 
-            if (data.status === 'running') {
-                setTimeout(pollLyricsProgress, 1500);
+        setLyricsSearching(false);
+        
+        loadLyricsPendingCount();
+    }, [loadLyricsPendingCount]);
 
-                return;
-            }
+    useEffect(() => {
+        const socket = getSocket();
 
-            toast.success(`Found lyrics/translation for ${data.found} of ${data.processed} — run again for more`);
+        socket.on('youtube_batch_progress', onYoutubeBatchProgress);
+        socket.on('lyrics_batch_progress', onLyricsBatchProgress);
 
-            setLyricsSearching(false);
-        } catch (err) {
-            toast.error('Lost connection to lyrics fetch progress');
-
-            setLyricsSearching(false);
-        }
-    }
+        return () => {
+            socket.off('youtube_batch_progress', onYoutubeBatchProgress);
+            socket.off('lyrics_batch_progress', onLyricsBatchProgress);
+        };
+    }, [onYoutubeBatchProgress, onLyricsBatchProgress]);
 
     return (
         <AppLayout>
@@ -313,9 +305,27 @@ export default function LibraryPage() {
                 <button className={styles.btnIcon} onClick={runBatchYoutubeSearch} disabled={batchSearching} title='Auto-find missing YouTube links'>
                   <Search size={15} className={batchSearching ? styles.spin : ''} />
                 </button>
-                <button className={styles.btnIcon} onClick={runBatchLyricsFetch} disabled={lyricsSearching} title='Auto-fetch missing lyrics and translations'>
-                  <FileText size={15} className={lyricsSearching ? styles.spin : ''} />
-                </button>
+                <div className={styles.limitInputWrap} title={`Tracks missing lyrics: ${lyricsPendingCount ?? '…'}`}>
+                  <input
+                    type='number'
+                    className={styles.limitInput}
+                    min={50}
+                    max={Math.max(lyricsPendingCount || 50, 50)}
+                    value={lyricsLimit}
+                    disabled={lyricsSearching}
+                    onChange={e => {
+                      const raw = parseInt(e.target.value, 10);
+                      const cap = Math.max(lyricsPendingCount || 50, 50);
+
+                      if (Number.isNaN(raw)) return setLyricsLimit(50);
+
+                      setLyricsLimit(Math.min(Math.max(raw, 50), cap));
+                    }}
+                  />
+                  <button className={styles.btnIcon} onClick={runBatchLyricsFetch} disabled={lyricsSearching} title='Auto-fetch missing lyrics and translations'>
+                    <FileText size={15} className={lyricsSearching ? styles.spin : ''} />
+                  </button>
+                </div>
                 <button className={styles.btnPrimary} onClick={() => setShowAdd(true)}>
                   <Plus size={15} /> Add track
                 </button>
@@ -358,6 +368,18 @@ export default function LibraryPage() {
                 onClick={() => setFilterHasLyrics(v => v === '0' ? null : '0')}
               >
                 <FileText size={12} /> No lyrics
+              </button>
+              <button
+                className={`${styles.filterChip} ${filterDirection === 'tr' ? styles.active : ''}`}
+                onClick={() => setFilterDirection(v => v === 'tr' ? null : 'tr')}
+              >
+                <Languages size={12} /> Turkish songs
+              </button>
+              <button
+                className={`${styles.filterChip} ${filterDirection === 'native' ? styles.active : ''}`}
+                onClick={() => setFilterDirection(v => v === 'native' ? null : 'native')}
+              >
+                <Languages size={12} /> {nativeLabel} songs
               </button>
               {[1, 2, 3, 4, 5].map(r => (
                 <button
@@ -430,6 +452,9 @@ export default function LibraryPage() {
                     <td className={styles.artist}>{track.artist}</td>
                     <td className={styles.title}>
                       {track.title}
+                      {track.origin_lang && track.origin_lang !== 'tr' && (
+                        <Languages size={12} className={styles.videoYes} title={`Original language: ${LANG_LABELS[track.origin_lang] || track.origin_lang}`} />
+                      )}
                       {track.yt_id ? (
                         <Film size={12} className={styles.videoYes} title='Has YouTube video' />
                       ) : (

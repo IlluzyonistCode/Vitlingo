@@ -5,6 +5,7 @@ import { useRequireAuth } from '../hooks/useRequireAuth';
 import toast from 'react-hot-toast';
 import { Eye, EyeOff } from 'lucide-react';
 import styles from '../styles/settings.module.css';
+import api from '../utils/api';
 
 const MODELS = [
   'deepseek/deepseek-v4-flash',
@@ -30,6 +31,12 @@ export default function SettingsPage() {
   const [nativeLang, setNativeLang] = useState('ru');
   const [showKey, setShowKey] = useState(false);
 
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [pwdSaving, setPwdSaving] = useState(false);
+
   useEffect(() => {
     setOrKey(localStorage.getItem('vl_or_key') || '');
     setOrModel(localStorage.getItem('vl_or_model') || 'deepseek/deepseek-v4-flash');
@@ -46,6 +53,45 @@ export default function SettingsPage() {
     localStorage.setItem('vl_native_lang', nativeLang);
 
     toast.success('Settings saved');
+  };
+
+  const changePassword = async () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast.error('Fill in all password fields');
+
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters');
+
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      toast.error('New password and confirmation do not match');
+
+      return;
+    }
+
+    setPwdSaving(true);
+
+    try {
+      await api.put('/auth/password', {
+        current_password: currentPassword,
+        new_password: newPassword
+      });
+
+      toast.success('Password updated');
+      
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to update password');
+    } finally {
+      setPwdSaving(false);
+    }
   };
 
   return (
@@ -149,6 +195,62 @@ export default function SettingsPage() {
               {' '}— enable the YouTube Data API v3 first.
             </div>
           </div>
+        </section>
+
+        <section className={styles.section}>
+          <div className={styles.sectionTitle}>Password</div>
+          <div className={styles.sectionDesc}>
+            Change your account password. You'll need your current password to confirm.
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>Current password</label>
+            <div className={styles.keyRow}>
+              <input
+                className={styles.input}
+                type={showPwd ? 'text' : 'password'}
+                value={currentPassword}
+                onChange={e => setCurrentPassword(e.target.value)}
+                placeholder='Current password'
+                autoComplete='current-password'
+              />
+              <button className={styles.eyeBtn} onClick={() => setShowPwd(v => !v)}>
+                {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>New password</label>
+            <input
+              className={styles.input}
+              type={showPwd ? 'text' : 'password'}
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              placeholder='At least 8 characters'
+              autoComplete='new-password'
+            />
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>Confirm new password</label>
+            <input
+              className={styles.input}
+              type={showPwd ? 'text' : 'password'}
+              value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)}
+              placeholder='Repeat new password'
+              autoComplete='new-password'
+            />
+          </div>
+
+          <button
+            className={styles.saveBtn}
+            onClick={changePassword}
+            disabled={pwdSaving}
+          >
+            {pwdSaving ? 'Updating...' : 'Update password'}
+          </button>
         </section>
 
         <section className={styles.section}>

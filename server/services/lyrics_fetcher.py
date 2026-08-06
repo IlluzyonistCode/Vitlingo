@@ -3,14 +3,20 @@ import json
 import re
 from bs4 import BeautifulSoup
 
-HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+    'Referer': 'https://www.google.com/'
+}
 
 LANG_CODES = {
     'ru': 'Russian',
     'en': 'English',
     'de': 'German',
     'fr': 'French',
-    'es': 'Spanish'
+    'es': 'Spanish',
+    'tr': 'Turkish'
 }
 
 META_LINE_PATTERNS = [
@@ -54,37 +60,54 @@ def _strip_leading_meta(lines):
 
     return lines[idx:]
 
-def fetch_lyrics_all_sources(artist, title, lang, musixmatch_key=None):
+def fetch_lyrics_all_sources(artist, title, target_lang, musixmatch_key=None, origin_lang='tr'):
     results = []
 
-    lrclib_lines = _fetch_lrclib(artist, title)
+    orig_lines = _fetch_lrclib(artist, title)
 
-    if lrclib_lines:
-        results.append({'lang': 'tr', 'source': 'lrclib', 'content': json.dumps(lrclib_lines)})
+    if orig_lines:
+        results.append({'lang': origin_lang, 'source': 'lrclib', 'content': json.dumps(orig_lines)})
 
     else:
-        tr_lines = _fetch_musixmatch_original(artist, title, musixmatch_key)
+        orig_lines = _fetch_musixmatch_original(artist, title, musixmatch_key)
 
-        if tr_lines:
-            results.append({'lang': 'tr', 'source': 'musixmatch', 'content': json.dumps(tr_lines)})
+        if orig_lines:
+            results.append({'lang': origin_lang, 'source': 'musixmatch', 'content': json.dumps(orig_lines)})
 
-        if not tr_lines:
+        if not orig_lines:
             genius_lines = _fetch_genius_no_key(artist, title)
 
             if genius_lines:
-                results.append({'lang': 'tr', 'source': 'genius', 'content': json.dumps(genius_lines)})
+                results.append({'lang': origin_lang, 'source': 'genius', 'content': json.dumps(genius_lines)})
 
-    lt_results = _fetch_lyricstranslate(artist, title, lang)
+    lt_results = _fetch_lyricstranslate(artist, title, target_lang, origin_lang)
 
     results.extend(lt_results)
 
     return results
 
 def _fetch_lrclib(artist, title):
+    lines = _fetch_lrclib_query({'artist_name': artist, 'track_name': title}, artist, title)
+
+    if lines:
+        return lines
+
+    if ',' in artist:
+        primary_artist = artist.split(',', 1)[0].strip()
+
+        if primary_artist and primary_artist != artist:
+            lines = _fetch_lrclib_query({'artist_name': primary_artist, 'track_name': title}, primary_artist, title)
+
+            if lines:
+                return lines
+
+    return _fetch_lrclib_query({'q': f'{artist} {title}'}, artist, title)
+
+def _fetch_lrclib_query(params, artist, title):
     try:
         r = requests.get(
             'https://lrclib.net/api/search',
-            params={'artist_name': artist, 'track_name': title},
+            params=params,
             headers=HEADERS,
             timeout=8
         )
@@ -120,7 +143,7 @@ def _fetch_lrclib(artist, title):
 
         return
     except:
-        return
+        pass
 
 def _pick_best_lrclib_match(candidates, artist, title):
     norm_artist = _normalize(artist)
@@ -132,7 +155,12 @@ def _pick_best_lrclib_match(candidates, artist, title):
         and _normalize(c.get('trackName', '')) == norm_title
     ]
 
-    pool = exact if exact else candidates
+    title_match = [
+        c for c in candidates
+        if _normalize(c.get('trackName', '')) == norm_title
+    ]
+
+    pool = exact or title_match or candidates
     synced_first = [c for c in pool if c.get('syncedLyrics')]
 
     if synced_first:
@@ -186,7 +214,7 @@ def _fetch_musixmatch_original(artist, title, api_key):
 
         return _strip_leading_meta(lines)
     except:
-        return
+        pass
 
 def _fetch_genius_no_key(artist, title):
     try:
@@ -240,11 +268,35 @@ def _fetch_genius_no_key(artist, title):
     except:
         pass
 
-def _fetch_lyricstranslate(artist, title, target_lang):
-    results = []
-    slug_artist = re.sub(r'[^a-z0-9]+', '-', artist.lower()).strip('-')
-    slug_title = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
+
+_CYRILLIC_TRANSLIT = {
+    'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e',
+    'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
+    'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u',
+    'ф': 'f', 'х': 'h', 'ц': 'c', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch',
+    'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
+}
+
+_TURKISH_TRANSLIT = {
+    'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u'
+}
+
+_SLUG_TRANSLIT = {**_CYRILLIC_TRANSLIT, **_TURKISH_TRANSLIT}
+
+
+def _slugify(text):
+    text = (text or '').replace('İ', 'i')
+    text = text.lower()
+    text = ''.join(_SLUG_TRANSLIT.get(ch, ch) for ch in text)
+
+    return re.sub(r'[^a-z0-9]+', '-', text).strip('-')
+
+def _fetch_lyricstranslate(artist, title, target_lang, origin_lang='tr'):
+    slug_artist = _slugify(artist)
+    slug_title = _slugify(title)
     base_url = f'https://lyricstranslate.com/en/{slug_artist}-{slug_title}-lyrics.html'
+    
+    results = []
 
     try:
         r = requests.get(base_url, headers=HEADERS, timeout=10)
@@ -261,7 +313,7 @@ def _fetch_lyricstranslate(artist, title, target_lang):
 
             if orig_lines:
                 results.append({
-                    'lang': 'tr',
+                    'lang': origin_lang,
                     'source': 'lyricstranslate',
                     'content': json.dumps(orig_lines)
                 })

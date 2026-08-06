@@ -30,6 +30,7 @@ def start_session():
     if track_id:
         vocab_filters.append('v.track_id = %s')
         params.append(int(track_id))
+    
     elif playlist_id:
         vocab_filters.append(
             'v.track_id IN (SELECT id FROM tracks WHERE playlist_id = %s AND user_id = %s)'
@@ -86,7 +87,6 @@ def start_session():
 
     return jsonify(session_id=session_id, tasks=tasks, total=len(tasks))
 
-
 def _build_tasks(mode, words, lines_map):
     tasks = []
 
@@ -117,8 +117,8 @@ def _build_tasks(mode, words, lines_map):
                 blanked = context.replace(w['word_tr'], '___', 1)
 
                 tasks.append({**base, 'prompt': blanked, 'full_line': context})
+            
             else:
-                # fallback: no context line found, use native as prompt
                 tasks.append({**base, 'mode': 'translate_to_tr', 'prompt': w['word_native']})
 
         elif mode == 'construct':
@@ -130,11 +130,11 @@ def _build_tasks(mode, words, lines_map):
                 random.shuffle(shuffled)
 
                 tasks.append({**base, 'prompt': 'Arrange words into the correct sentence:', 'words': shuffled, 'answer': line})
+            
             else:
                 tasks.append({**base, 'mode': 'translate_to_tr', 'prompt': w['word_native']})
 
     return tasks
-
 
 def _find_context_line(word, lines):
     if not lines:
@@ -177,9 +177,11 @@ def submit_answer(session_id):
             correct = result['correct']
             feedback = result.get('feedback')
             quality = 5 if correct else 2
+        
         else:
             if mode in {'flashcard', 'translate_to_native'}:
                 expected = word['word_native']
+            
             else:
                 expected = word['word_tr']
 
@@ -214,7 +216,6 @@ def submit_answer(session_id):
 
     return jsonify(correct=correct, feedback=feedback, expected=expected_out)
 
-
 @train_bp.post('/session/<int:session_id>/finish')
 @jwt_required()
 def finish_session(session_id):
@@ -234,7 +235,6 @@ def finish_session(session_id):
         row = cur.fetchone()
 
     return jsonify(row)
-
 
 def _record_activity(cur, user_id, xp):
     cur.execute(

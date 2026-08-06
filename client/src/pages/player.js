@@ -18,10 +18,13 @@ import {
     BookOpen,
     Volume2,
     VolumeX,
-    Keyboard
+    Keyboard,
+    Pencil,
+    FileText
 } from 'lucide-react';
 import styles from '../styles/player.module.css';
 import LyricLine from '../components/player/LyricLine';
+import EditTrackModal from '../components/library/EditTrackModal';
 
 export default function PlayerPage() {
     const router = useRouter();
@@ -58,6 +61,11 @@ export default function PlayerPage() {
     const [ytReady, setYtReady] = useState(false);
     const [showAiPanel, setShowAiPanel] = useState(false);
     const [reExtracting, setReExtracting] = useState(false);
+    const [showEditModal, setShowEditModal] = useState(false);
+    const [showManualPanel, setShowManualPanel] = useState(false);
+    const [manualTarget, setManualTarget] = useState('orig');
+    const [manualText, setManualText] = useState('');
+    const [savingManual, setSavingManual] = useState(false);
 
     const settings = useStore(s => s.settings);
 
@@ -79,22 +87,26 @@ export default function PlayerPage() {
 
     const ORIG_SOURCE_PREF = ['lrclib', 'musixmatch', 'genius', 'lyricstranslate', 'custom'];
 
+    const trackOriginLang = currentTrack?.origin_lang || 'tr';
+
     const origLyric = ORIG_SOURCE_PREF
-        .map(src => lyrics.find(l => l.lang === 'tr' && l.source === src))
-        .find(Boolean) || lyrics.find(l => l.lang === 'tr');
+        .map(src => lyrics.find(l => l.lang === trackOriginLang && l.source === src))
+        .find(Boolean) || lyrics.find(l => l.lang === trackOriginLang);
 
     const transLyric = lyrics.find(l => l.lang === selectedLang && l.source === selectedSource);
 
     const origLines = toLines(origLyric?.content);
     const transLines = toLines(transLyric?.content);
 
-    const hasSync = origLyric?.source === 'lrclib' && origLines.some(l => typeof l === 'object' && typeof l.time === 'number');
+    const hasSync = origLines.some(l => typeof l === 'object' && typeof l.time === 'number');
 
     useEffect(() => {
-        if (!settings) return;
+        if (!settings || !currentTrack) return;
 
-        setSelectedLang(settings.native_lang || 'ru');
-    }, [settings])
+        const isReverse = (currentTrack.origin_lang || 'tr') !== 'tr';
+
+        setSelectedLang(isReverse ? 'tr' : (settings.native_lang || 'ru'));
+    }, [settings, currentTrack?.id, currentTrack?.origin_lang])
 
     useEffect(() => {
         if (!currentTrack) return;
@@ -267,8 +279,9 @@ export default function PlayerPage() {
         if (!data.length) return;
 
         const pref = ['lyricstranslate', 'musixmatch', 'genius', 'ai', 'custom'];
-
-        const savedLang = settings?.native_lang || 'ru';
+        const originLang = currentTrack?.origin_lang || 'tr';
+        const isReverse = originLang !== 'tr';
+        const savedLang = isReverse ? 'tr' : (settings?.native_lang || 'ru');
 
         for (const src of pref) {
             const found = data.find(l => l.source === src && l.lang === savedLang);
@@ -281,13 +294,13 @@ export default function PlayerPage() {
             }
         }
 
-        const nonTr = data.find(l => l.lang !== 'tr');
+        const fallback = data.find(l => l.lang === savedLang) || data.find(l => l.lang !== originLang);
 
-        if (nonTr) {
-            setSelectedSource(nonTr.source);
-            setSelectedLang(nonTr.lang);
+        if (fallback) {
+            setSelectedSource(fallback.source);
+            setSelectedLang(fallback.lang);
         }
-    }, []);
+    }, [settings, currentTrack?.origin_lang]);
 
     useEffect(() => {
         if (!hasSync || !playing) return;
@@ -352,6 +365,52 @@ export default function PlayerPage() {
             toast.error('Could not fetch lyrics');
         } finally {
             setFetching(false);
+        }
+    }
+
+    const saveManualLyrics = async () => {
+        const lines = manualText
+            .split('\n')
+            .map(l => l.trim())
+            .filter(Boolean)
+            .map(text => ({ text, time: null }));
+
+        if (lines.length === 0) {
+            toast.error('Paste some text first');
+
+            return;
+        }
+
+        const lang = manualTarget === 'orig' ? trackOriginLang : selectedLang;
+
+        setSavingManual(true);
+
+        try {
+            const r = await api.put(`/lyrics/${currentTrack.id}/edit`, {
+                lang,
+                source: 'custom',
+                content: lines
+            });
+
+            setLyrics(prev => {
+                const filtered = prev.filter(l => !(l.lang === r.data.lang && l.source === 'custom'));
+
+                return [...filtered, r.data];
+            });
+
+            if (manualTarget === 'trans') {
+                setSelectedLang(lang);
+                setSelectedSource('custom');
+            }
+
+            setManualText('');
+            setShowManualPanel(false);
+
+            toast.success('Lyrics saved');
+        } catch (err) {
+            toast.error(err.response?.data?.error || 'Failed to save');
+        } finally {
+            setSavingManual(false);
         }
     }
 
@@ -509,8 +568,8 @@ export default function PlayerPage() {
         requestAnimationFrame(() => { syncingScroll.current = false });
     }
 
-    const uniqueSources = [...new Set(lyrics.filter(l => l.lang !== 'tr').map(l => l.source))];
-    const uniqueLangs = [...new Set(lyrics.filter(l => l.lang !== 'tr').map(l => l.lang))];
+    const uniqueSources = [...new Set(lyrics.filter(l => l.lang !== trackOriginLang).map(l => l.source))];
+    const uniqueLangs = [...new Set(lyrics.filter(l => l.lang !== trackOriginLang).map(l => l.lang))];
 
     if (!currentTrack)
         return (
@@ -555,6 +614,13 @@ export default function PlayerPage() {
           </div>
 
           <div className={styles.trackActions}>
+            <button
+              className={styles.iconBtn}
+              onClick={() => setShowEditModal(true)}
+              title='Edit track'
+            >
+              <Pencil size={16} />
+            </button>
             <div className={styles.stars}>
               {[1, 2, 3, 4, 5].map(s => (
                 <Star
@@ -579,7 +645,7 @@ export default function PlayerPage() {
             >
               <Check size={16} />
             </button>
-            {currentTrack.is_listened && (
+            {!!currentTrack.is_listened && (
               <button
                 className={styles.iconBtn}
                 onClick={reExtractVocab}
@@ -626,11 +692,37 @@ export default function PlayerPage() {
                 <RefreshCw size={13} className={fetching ? styles.spin : ''} />
                 {fetching ? 'Fetching...' : 'Fetch'}
               </button>
+              <button className={styles.actionBtn} onClick={() => setShowManualPanel(v => !v)}>
+                <FileText size={13} /> Paste manually
+              </button>
               <button className={styles.actionBtn} onClick={() => setShowAiPanel(v => !v)}>
                 <Wand2 size={13} /> AI
               </button>
             </div>
           </div>
+
+          {showManualPanel && (
+            <div className={styles.aiPanel}>
+              <select
+                className={styles.select}
+                value={manualTarget}
+                onChange={e => setManualTarget(e.target.value)}
+              >
+                <option value='orig'>Original ({trackOriginLang.toUpperCase()})</option>
+                <option value='trans'>Translation ({(selectedLang || '').toUpperCase()})</option>
+              </select>
+              <textarea
+                className={styles.aiInput}
+                rows={6}
+                placeholder='Paste lyrics here — one line per row'
+                value={manualText}
+                onChange={e => setManualText(e.target.value)}
+              />
+              <button className={styles.aiBtnRed} onClick={saveManualLyrics} disabled={savingManual}>
+                {savingManual ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          )}
 
           {showAiPanel && (
             <div className={styles.aiPanel}>
@@ -656,7 +748,7 @@ export default function PlayerPage() {
           <div className={styles.lyricsColumns}>
             <div className={styles.column}>
               <div className={styles.colHeader}>
-                Turkish (original)
+                {(currentTrack?.origin_lang || 'tr') === 'tr' ? 'Turkish (original)' : 'Turkish (translation)'}
                 {hasSync && <span className={styles.sourceTag} title='Synced via lrclib — auto-scrolls with playback'>synced</span>}
               </div>
               <div className={styles.lines} ref={origScrollRef} onScroll={handleScroll('orig')}>
@@ -692,6 +784,7 @@ export default function PlayerPage() {
             <div className={styles.column}>
               <div className={styles.colHeader}>
                 {selectedLang ? selectedLang.toUpperCase() : 'Translation'}
+                {(currentTrack?.origin_lang || 'tr') !== 'tr' && ' (original)'}
                 {selectedSource && <span className={styles.sourceTag}>{selectedSource}</span>}
               </div>
               <div className={styles.lines} ref={transScrollRef} onScroll={handleScroll('trans')}>
@@ -725,6 +818,19 @@ export default function PlayerPage() {
         </div>
 
       </div>
+
+      {showEditModal && (
+        <EditTrackModal
+          track={currentTrack}
+          onClose={() => setShowEditModal(false)}
+          onSaved={updated => {
+            setCurrentTrack({ ...currentTrack, ...updated });
+            setShowEditModal(false);
+
+            if (updated.lyrics_cleared) setLyrics([]);
+          }}
+        />
+      )}
 
       {showShortcuts && (
         <div className={styles.shortcutsOverlay} onClick={() => setShowShortcuts(false)}>

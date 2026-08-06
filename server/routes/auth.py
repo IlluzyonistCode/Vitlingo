@@ -73,3 +73,35 @@ def me():
         return jsonify(error='User not found'), 404
 
     return jsonify(user)
+
+@auth_bp.put('/password')
+@jwt_required()
+@limiter.limit('5 per hour')
+def change_password():
+    user_id = int(get_jwt_identity())
+
+    data = request.json
+    current_password = data.get('current_password', '')
+    new_password = data.get('new_password', '')
+
+    if not current_password or not new_password:
+        return jsonify(error='Current and new password required'), 400
+
+    if len(new_password) < 8:
+        return jsonify(error='New password must be at least 8 characters'), 400
+
+    if new_password == current_password:
+        return jsonify(error='New password must differ from current password'), 400
+
+    with get_db() as conn:
+        cur = conn.cursor()
+        cur.execute('SELECT password FROM users WHERE id = %s', (user_id,))
+        user = cur.fetchone()
+
+        if not user or not check_password_hash(user['password'], current_password):
+            return jsonify(error='Current password is incorrect'), 401
+
+        hashed = generate_password_hash(new_password)
+        cur.execute('UPDATE users SET password = %s WHERE id = %s', (hashed, user_id))
+
+    return jsonify(message='Password updated')
