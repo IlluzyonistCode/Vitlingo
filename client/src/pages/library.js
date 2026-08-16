@@ -147,11 +147,23 @@ export default function LibraryPage() {
 
     const toggle = async (track, field) => {
         try {
-            const r = await api.patch(`/tracks/${track.id}`, {
-                [field]: !track[field]
-            });
+            const body = { [field]: !track[field] };
+
+            if (field === 'is_listened') {
+                body.openrouter_key = settings?.openrouter_key || undefined;
+                body.model = settings?.openrouter_model || 'deepseek/deepseek-v4-flash';
+                body.target_lang = settings?.native_lang || 'ru';
+            }
+
+            const r = await api.patch(`/tracks/${track.id}`, body);
 
             setTracks(ts => ts.map(t => t.id === track.id ? { ...t, ...r.data } : t));
+
+            if (field === 'is_listened' && r.data.vocab_will_extract) {
+                const mode = settings?.openrouter_key ? 'AI-translated' : 'Wiktionary-based';
+
+                toast.success(`Marked listened — extracting ${mode} vocabulary in the background`);
+            }
         } catch {
             toast.error('Update failed');
         }
@@ -275,6 +287,34 @@ export default function LibraryPage() {
             socket.off('lyrics_batch_progress', onLyricsBatchProgress);
         };
     }, [onYoutubeBatchProgress, onLyricsBatchProgress]);
+
+    useEffect(() => {
+        if (!batchSearching) return;
+
+        const interval = setInterval(async () => {
+            try {
+                const res = await api.get('/tracks/find-on-youtube-progress');
+
+                onYoutubeBatchProgress(res.data);
+            } catch {}
+        }, 2000);
+
+        return () => clearInterval(interval);
+    }, [batchSearching, onYoutubeBatchProgress]);
+
+    useEffect(() => {
+        if (!lyricsSearching) return;
+
+        const interval = setInterval(async () => {
+            try {
+                const res = await api.get('/lyrics/fetch-batch-progress');
+
+                onLyricsBatchProgress(res.data);
+            } catch {}
+        }, 2000);
+
+        return () => clearInterval(interval);
+    }, [lyricsSearching, onLyricsBatchProgress]);
 
     return (
         <AppLayout>

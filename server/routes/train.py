@@ -1,5 +1,6 @@
 import json
 import random
+import re
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from db.connection import get_db
@@ -10,6 +11,40 @@ train_bp = Blueprint('train', __name__)
 
 MODES = {'cloze', 'translate_to_tr', 'translate_to_native', 'flashcard', 'dictation', 'construct'}
 
+_CYRILLIC_RE = re.compile(r'[а-яёА-ЯЁ]')
+
+
+def _line_text(line):
+    if isinstance(line, dict):
+        return line.get('translation') or line.get('text', '')
+
+    return str(line)
+
+
+_ORIG_SOURCE_PREF = ['lrclib', 'musixmatch', 'genius', 'lyricstranslate', 'custom']
+_TRANS_TO_NATIVE_PREF = ['lyricstranslate', 'musixmatch', 'genius', 'ai', 'custom']
+_TRANS_TO_TR_PREF = ['ai', 'lyricstranslate', 'musixmatch', 'genius', 'custom']
+
+
+def _pick_lyrics_row(rows, lang, origin_lang):
+    if not rows:
+        return
+
+    if lang == origin_lang:
+        pref = _ORIG_SOURCE_PREF
+
+    elif lang == 'tr':
+        pref = _TRANS_TO_TR_PREF
+
+    else:
+        pref = _TRANS_TO_NATIVE_PREF
+
+    for src in pref:
+        for r in rows:
+            if r['source'] == src:
+                return r
+
+    return rows[0]
 
 @train_bp.post('/session/start')
 @jwt_required()
@@ -46,7 +81,7 @@ def start_session():
     with get_db() as conn:
         cur = conn.cursor()
         cur.execute(
-            f'SELECT v.*, t.artist, t.title FROM vocab v '
+            f'SELECT v.*, t.artist, t.title, t.origin_lang FROM vocab v '
             f'JOIN tracks t ON t.id = v.track_id '
             f'WHERE {where} ORDER BY v.next_review ASC, v.ease_factor ASC LIMIT %s',
             params + [count]
@@ -58,13 +93,15 @@ def start_session():
 
         if mode in {'cloze', 'construct'}:
             track_ids = list({w['track_id'] for w in words})
+            origin_lang_by_track = {w['track_id']: (w['origin_lang'] or 'tr') for w in words}
 
             for tid in track_ids:
                 cur.execute(
-                    'SELECT content FROM lyrics WHERE track_id = %s AND lang = %s LIMIT 1',
+                    'SELECT source, content FROM lyrics WHERE track_id = %s AND lang = %s',
                     (tid, 'tr')
                 )
-                row = cur.fetchone()
+                candidates = cur.fetchall()
+                row = _pick_lyrics_row(candidates, 'tr', origin_lang_by_track[tid])
 
                 if row:
                     raw = row['content']
@@ -74,6 +111,9 @@ def start_session():
                             raw = json.loads(raw)
                         except:
                             raw = []
+
+                    if isinstance(raw, list):
+                        raw = [line for line in raw if not _CYRILLIC_RE.search(_line_text(line))]
 
                     lines_map[tid] = raw
 
@@ -95,7 +135,7 @@ def _build_tasks(mode, words, lines_map):
             'vocab_id': w['id'],
             'mode': mode,
             'word_tr': w['word_tr'],
-            'word_native': w['word_native'],
+            'word_native': w['word_native']
         }
 
         if mode == 'flashcard':
@@ -114,7 +154,8 @@ def _build_tasks(mode, words, lines_map):
             context = _find_context_line(w['word_tr'], lines_map.get(w['track_id'], []))
 
             if context:
-                blanked = context.replace(w['word_tr'], '___', 1)
+                pattern = re.compile(re.escape(w['word_tr']), re.IGNORECASE)
+                blanked = pattern.sub('___', context, count=1)
 
                 tasks.append({**base, 'prompt': blanked, 'full_line': context})
             
@@ -141,7 +182,7 @@ def _find_context_line(word, lines):
         return
 
     for line in lines:
-        text = line.get('text', '') if isinstance(line, dict) else str(line)
+        text = _line_text(line)
 
         if word.lower() in text.lower():
             return text
@@ -156,6 +197,7 @@ def submit_answer(session_id):
     mode = data.get('mode')
     openrouter_key = data.get('key')
     model = data.get('model', 'deepseek/deepseek-v4-flash')
+    expected_line = (data.get('expected_line') or '').strip()
 
     with get_db() as conn:
         cur = conn.cursor()
@@ -168,11 +210,14 @@ def submit_answer(session_id):
         if not word:
             return jsonify(error='Word not found'), 404
 
+        construct_target = expected_line or word['word_tr']
         needs_ai = mode in {'translate_to_tr', 'translate_to_native', 'cloze', 'construct', 'dictation'}
 
         if needs_ai and openrouter_key:
+            check_target_tr = construct_target if mode == 'construct' else word['word_tr']
+
             result = check_answer_with_ai(
-                given, word['word_tr'], word['word_native'], mode, openrouter_key, model
+                given, check_target_tr, word['word_native'], mode, openrouter_key, model
             )
             correct = result['correct']
             feedback = result.get('feedback')
@@ -181,6 +226,9 @@ def submit_answer(session_id):
         else:
             if mode in {'flashcard', 'translate_to_native'}:
                 expected = word['word_native']
+
+            elif mode == 'construct':
+                expected = construct_target
             
             else:
                 expected = word['word_tr']
@@ -212,7 +260,14 @@ def submit_answer(session_id):
 
         _record_activity(cur, user_id, 10 if correct else 3)
 
-    expected_out = word['word_tr'] if mode == 'translate_to_tr' else word['word_native']
+    if mode == 'translate_to_tr':
+        expected_out = word['word_tr']
+
+    elif mode == 'construct':
+        expected_out = construct_target
+    
+    else:
+        expected_out = word['word_native']
 
     return jsonify(correct=correct, feedback=feedback, expected=expected_out)
 

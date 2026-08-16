@@ -25,6 +25,7 @@ def search_youtube(query, api_key):
 
         if r.status_code != 200:
             reason = _extract_api_error(r)
+            
             print(f'[yt_search] API failed ({r.status_code}) on query "{query}": {reason}')
 
             return
@@ -50,5 +51,5 @@ def _extract_api_error(response):
         message = err.get('message', '')
 
         return f'{reason}: {message}' if reason else message or 'no error body'
-    except Exception:
+    except:
         return response.text[:300]

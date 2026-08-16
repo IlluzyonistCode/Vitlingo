@@ -33,6 +33,24 @@ META_LINE_PATTERNS = [
 
 LRC_LINE_RE = re.compile(r'^\[(\d{2}):(\d{2})[.:](\d{2,3})\](.*)$')
 
+_CYRILLIC_RE = re.compile(r'[а-яёА-ЯЁ]')
+
+
+def _content_is_plausibly_turkish(lines):
+    text = ' '.join(
+        (l.get('text', '') if isinstance(l, dict) else str(l)) for l in lines
+    )
+
+    if not text.strip():
+        return False
+
+    cyrillic_count = len(_CYRILLIC_RE.findall(text))
+    letter_count = len(re.findall(r'[^\W\d_]', text, re.UNICODE))
+
+    if letter_count == 0:
+        return False
+
+    return (cyrillic_count / letter_count) < 0.1
 
 def _is_meta_line(text, is_first_lines=False):
     stripped = text.strip()
@@ -352,11 +370,15 @@ def _fetch_lyricstranslate(artist, title, target_lang, origin_lang='tr'):
                     if tr_lines:
                         actual_lang = _detect_page_lang(tr_soup) or target_lang
 
-                        results.append({
-                            'lang': actual_lang,
-                            'source': 'lyricstranslate',
-                            'content': json.dumps(tr_lines)
-                        })
+                        if actual_lang == 'tr' and not _content_is_plausibly_turkish(tr_lines):
+                            pass
+                        
+                        else:
+                            results.append({
+                                'lang': actual_lang,
+                                'source': 'lyricstranslate',
+                                'content': json.dumps(tr_lines)
+                            })
     except:
         pass
 

@@ -4,7 +4,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from db.connection import get_db
-from services.ai_translator import translate_words_batch_with_ai, translate_phrases_batch_with_ai, AiTranslationError
+from services.ai_translator import translate_words_batch_with_ai, translate_phrases_batch_with_ai
 
 STOP_WORDS = {
     've', 'bir', 'bu', 'da', 'de', 'ki', 'mi', 'mu', 'mü', 'mı', 'ile',
@@ -20,6 +20,61 @@ STOP_WORDS = {
 WIKTIONARY_WORKERS = 8
 AI_BATCH_SIZE = 40
 
+_CYRILLIC_RE = re.compile(r'[а-яёА-ЯЁ]')
+
+
+def _line_text(line):
+    if isinstance(line, dict):
+        return line.get('translation') or line.get('text', '')
+
+    return str(line)
+
+def _is_untranslated_line(text):
+    return bool(text) and bool(_CYRILLIC_RE.search(text))
+
+def _filter_untranslated_lines(tr_lines):
+    cleaned = []
+    dropped = 0
+
+    for line in tr_lines:
+        text = _line_text(line)
+
+        if _is_untranslated_line(text):
+            dropped += 1
+
+            continue
+
+        cleaned.append(line)
+
+    return cleaned, dropped
+
+
+_ORIG_SOURCE_PREF = ['lrclib', 'musixmatch', 'genius', 'lyricstranslate', 'custom']
+_TRANS_TO_NATIVE_PREF = ['lyricstranslate', 'musixmatch', 'genius', 'ai', 'custom']
+_TRANS_TO_TR_PREF = ['ai', 'lyricstranslate', 'musixmatch', 'genius', 'custom']
+
+
+def _pick_lyrics_row(rows, lang, origin_lang):
+    candidates = [r for r in rows if r['lang'] == lang]
+
+    if not candidates:
+        return
+
+    if lang == origin_lang:
+        pref = _ORIG_SOURCE_PREF
+
+    elif lang == 'tr':
+        pref = _TRANS_TO_TR_PREF
+
+    else:
+        pref = _TRANS_TO_NATIVE_PREF
+
+    for src in pref:
+        for r in candidates:
+            if r['source'] == src:
+                return r
+
+    return candidates[0]
 
 def extract_and_store_vocab(track_id, user_id, openrouter_key=None, model=None, target_lang='ru'):
     t = threading.Thread(
@@ -34,19 +89,19 @@ def _run_extraction(track_id, user_id, openrouter_key, model, target_lang):
         with get_db() as conn:
             cur = conn.cursor()
 
-            cur.execute(
-                'SELECT content FROM lyrics WHERE track_id = %s AND lang = %s LIMIT 1',
-                (track_id, 'tr')
-            )
-
-            tr_row = cur.fetchone()
+            cur.execute('SELECT origin_lang FROM tracks WHERE id = %s', (track_id,))
+            track = cur.fetchone()
+            origin_lang = (track['origin_lang'] if track else None) or 'tr'
 
             cur.execute(
-                'SELECT content, lang FROM lyrics WHERE track_id = %s AND lang != %s LIMIT 1',
-                (track_id, 'tr')
+                'SELECT lang, source, content FROM lyrics WHERE track_id = %s',
+                (track_id,)
             )
+            all_lyrics = cur.fetchall()
 
-            native_row = cur.fetchone()
+        tr_row = _pick_lyrics_row(all_lyrics, 'tr', origin_lang)
+        native_lang = next((r['lang'] for r in all_lyrics if r['lang'] != 'tr'), None)
+        native_row = _pick_lyrics_row(all_lyrics, native_lang, origin_lang) if native_lang else None
 
         if not tr_row:
             print(f'[vocab_extractor] track {track_id}: no Turkish lyrics in DB, nothing to extract')
@@ -57,6 +112,16 @@ def _run_extraction(track_id, user_id, openrouter_key, model, target_lang):
 
         if not tr_lines:
             print(f'[vocab_extractor] track {track_id}: lyrics row exists but content is empty/unparseable')
+
+            return
+
+        tr_lines, dropped = _filter_untranslated_lines(tr_lines)
+
+        if dropped:
+            print(f'[vocab_extractor] track {track_id}: dropped {dropped} untranslated (non-Turkish) line(s) from tr lyrics before extraction')
+
+        if not tr_lines:
+            print(f'[vocab_extractor] track {track_id}: all tr lines were untranslated, nothing to extract')
 
             return
 
@@ -84,12 +149,18 @@ def _extract_words(track_id, user_id, tr_lines, native_lines, openrouter_key, mo
         translations = _translate_words_via_wiktionary(candidates)
 
     saved = 0
+    skipped_no_translation = 0
 
     with get_db() as conn:
         cur = conn.cursor()
 
         for word_tr, fallback_native, context in candidates:
-            word_native = translations.get(word_tr) or _short_native_guess(fallback_native) or word_tr
+            word_native = translations.get(word_tr)
+
+            if not word_native:
+                skipped_no_translation += 1
+
+                continue
 
             cur.execute(
                 'INSERT IGNORE INTO vocab (user_id, track_id, entry_type, word_tr, word_native, context_line) '
@@ -100,7 +171,7 @@ def _extract_words(track_id, user_id, tr_lines, native_lines, openrouter_key, mo
             if cur.rowcount:
                 saved += 1
 
-    print(f'[vocab_extractor] track {track_id}: done, saved {saved} new words')
+    print(f'[vocab_extractor] track {track_id}: done, saved {saved} new words, skipped {skipped_no_translation} with no real translation')
 
 def _extract_phrases(track_id, user_id, tr_lines, native_lines, openrouter_key, model, target_lang):
     phrases = _collect_phrase_candidates(tr_lines)
@@ -147,7 +218,7 @@ def _translate_words_via_ai(candidates, openrouter_key, model, target_lang):
             chunk_result = translate_words_batch_with_ai(chunk, target_lang, openrouter_key, model)
 
             translations.update(chunk_result)
-        except AiTranslationError as e:
+        except Exception as e:
             print(f'[vocab_extractor] AI word batch failed, falling back to Wiktionary for this chunk — {e}')
 
             chunk_candidates = [c for c in candidates if c[0] in dict(chunk)]
@@ -188,7 +259,7 @@ def _translate_phrases_via_ai(phrases, openrouter_key, model, target_lang):
             chunk_result = translate_phrases_batch_with_ai(chunk, target_lang, openrouter_key, model)
 
             translations.update(chunk_result)
-        except AiTranslationError as e:
+        except Exception as e:
             print(f'[vocab_extractor] AI phrase batch failed, skipping this chunk — {e}')
 
     return translations
@@ -197,19 +268,12 @@ def _match_phrases_to_native_lines(tr_lines, native_lines):
     translations = {}
 
     for i, line in enumerate(tr_lines):
-        tr_text = line.get('text', '') if isinstance(line, dict) else str(line)
-        tr_text = tr_text.strip()
+        tr_text = _line_text(line).strip()
 
         if not tr_text or i >= len(native_lines):
             continue
 
-        n = native_lines[i]
-
-        if isinstance(n, dict):
-            native_text = n.get('translation') or n.get('text', '')
-
-        else:
-            native_text = str(n)
+        native_text = _line_text(native_lines[i])
 
         if native_text:
             translations[tr_text] = native_text
@@ -228,37 +292,17 @@ def _parse_content(raw):
 
     return []
 
-def _short_native_guess(native_line):
-    if not native_line:
-        return
-
-    stripped = native_line.strip()
-    word_count = len(stripped.split())
-
-    if word_count <= 3 and len(stripped) < 40:
-        return stripped
-
 def _collect_word_candidates(tr_lines, native_lines):
     candidates = []
     seen = set()
 
     for i, line in enumerate(tr_lines):
-        tr_text = line.get('text', '') if isinstance(line, dict) else str(line)
-        tr_text = tr_text.strip()
+        tr_text = _line_text(line).strip()
 
         if not tr_text:
             continue
 
-        native_text = ''
-
-        if i < len(native_lines):
-            n = native_lines[i]
-
-            if isinstance(n, dict):
-                native_text = n.get('translation') or n.get('text', '')
-
-            else:
-                native_text = str(n)
+        native_text = _line_text(native_lines[i]) if i < len(native_lines) else ''
 
         tokens = re.findall(r'[a-zA-ZçğıİöüşÇĞÖÜŞ]{3,}', tr_text)
 
@@ -279,8 +323,7 @@ def _collect_phrase_candidates(tr_lines):
     seen = set()
 
     for line in tr_lines:
-        tr_text = line.get('text', '') if isinstance(line, dict) else str(line)
-        tr_text = tr_text.strip()
+        tr_text = _line_text(line).strip()
 
         if not tr_text or tr_text in seen:
             continue

@@ -89,6 +89,9 @@ export default function PlayerPage() {
 
     const trackOriginLang = currentTrack?.origin_lang || 'tr';
 
+    const leftWordDirection = trackOriginLang === 'tr' ? 'tr_to_native' : 'native_to_tr';
+    const rightWordDirection = trackOriginLang === 'tr' ? 'native_to_tr' : 'tr_to_native';
+
     const origLyric = ORIG_SOURCE_PREF
         .map(src => lyrics.find(l => l.lang === trackOriginLang && l.source === src))
         .find(Boolean) || lyrics.find(l => l.lang === trackOriginLang);
@@ -278,10 +281,13 @@ export default function PlayerPage() {
     const autoSelectSource = useCallback(data => {
         if (!data.length) return;
 
-        const pref = ['lyricstranslate', 'musixmatch', 'genius', 'ai', 'custom'];
         const originLang = currentTrack?.origin_lang || 'tr';
         const isReverse = originLang !== 'tr';
         const savedLang = isReverse ? 'tr' : (settings?.native_lang || 'ru');
+
+        const pref = isReverse
+            ? ['ai', 'lyricstranslate', 'musixmatch', 'genius', 'custom']
+            : ['lyricstranslate', 'musixmatch', 'genius', 'ai', 'custom'];
 
         for (const src of pref) {
             const found = data.find(l => l.source === src && l.lang === savedLang);
@@ -769,7 +775,7 @@ export default function PlayerPage() {
                       <LyricLine
                         text={text}
                         fullLine={text}
-                        direction='tr_to_native'
+                        direction={leftWordDirection}
                         lyricsCache={wordCache}
                         onCacheUpdate={bumpCacheVersion}
                       />
@@ -805,7 +811,7 @@ export default function PlayerPage() {
                       <LyricLine
                         text={text}
                         fullLine={origText}
-                        direction='native_to_tr'
+                        direction={rightWordDirection}
                         lyricsCache={wordCache}
                         onCacheUpdate={bumpCacheVersion}
                       />

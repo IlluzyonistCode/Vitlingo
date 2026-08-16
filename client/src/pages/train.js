@@ -66,6 +66,7 @@ export default function TrainPage() {
   const [openrouterKey, setOpenrouterKey] = useState('');
   const [aiModel, setAiModel] = useState('deepseek/deepseek-v4-flash');
   const [constructSelected, setConstructSelected] = useState([]);
+  const [flipped, setFlipped] = useState(false);
 
   useEffect(() => {
     api.get('/vocab/due-count').then(r => setDueCount(r.data.count)).catch(() => {});
@@ -96,6 +97,7 @@ export default function TrainPage() {
       setScore(0);
       setSessionDone(false);
       setConstructSelected([]);
+      setFlipped(false);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Failed to start session');
     } finally {
@@ -147,6 +149,7 @@ export default function TrainPage() {
       setAnswer('');
       setResult(null);
       setConstructSelected([]);
+      setFlipped(false);
     }
   }
 
@@ -159,6 +162,48 @@ export default function TrainPage() {
   }
 
   const submitConstruct = () => submitAnswer(constructSelected.join(' '));
+
+  useEffect(() => {
+    if (!session || sessionDone || currentTask?.mode !== 'flashcard') return;
+
+    const handleKey = e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+      if (result) {
+        if (e.code === 'Space' || e.key === 'Enter') {
+          e.preventDefault();
+          
+          next();
+        }
+
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+
+        setFlipped(f => !f);
+
+        return;
+      }
+
+      if (!flipped) return;
+
+      if (e.key === 'ArrowLeft' || e.key === '0') {
+        e.preventDefault();
+
+        submitAnswer('__wrong__');
+      } else if (e.key === 'ArrowRight' || e.key === '1') {
+        e.preventDefault();
+
+        submitAnswer(currentTask.word_native);
+      }
+    };
+
+    window.addEventListener('keydown', handleKey);
+
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [session, sessionDone, currentTask, flipped, result, taskIdx]);
 
   if (sessionDone) {
     const total = session.tasks.length;
@@ -174,7 +219,20 @@ export default function TrainPage() {
             <div className={styles.doneStat}>{score} / {total} correct — {pct}%</div>
             <div className={styles.doneBtns}>
               <button className={styles.btnPrimary} onClick={startSession}>Train again</button>
-              <button className={styles.btnSecondary} onClick={() => setSession(null)}>Back to modes</button>
+              <button
+                className={styles.btnSecondary}
+                onClick={() => {
+                  setSession(null);
+                  setSessionDone(false);
+                  setTaskIdx(0);
+                  setResult(null);
+                  setAnswer('');
+                  setConstructSelected([]);
+                  setFlipped(false);
+                }}
+              >
+                Back to modes
+              </button>
             </div>
           </div>
         </div>
@@ -236,17 +294,34 @@ export default function TrainPage() {
               </>
             ) : task.mode === 'flashcard' ? (
               <>
-                <div className={styles.flashWord}>{task.prompt}</div>
-                <div className={styles.flashNative}>{task.word_native}</div>
-                {!result && (
-                  <div className={styles.flashBtns}>
-                    <button className={styles.btnWrong} onClick={() => submitAnswer('__wrong__')}>
-                      Did not know
-                    </button>
-                    <button className={styles.btnRight} onClick={() => submitAnswer(task.word_native)}>
-                      Knew it
-                    </button>
+                <div
+                  className={styles.flashCardWrap}
+                  onClick={() => !result && setFlipped(f => !f)}
+                >
+                  <div className={`${styles.flashCard} ${flipped ? styles.flashCardFlipped : ''}`}>
+                    <div className={styles.flashFace}>
+                      <div className={styles.flashWord}>{task.prompt}</div>
+                      {!flipped && <div className={styles.flashHint}>Tap or press Space to flip</div>}
+                    </div>
+                    <div className={`${styles.flashFace} ${styles.flashFaceBack}`}>
+                      <div className={styles.flashNative}>{task.word_native}</div>
+                    </div>
                   </div>
+                </div>
+                {flipped && !result && (
+                  <>
+                    <div className={styles.flashBtns}>
+                      <button className={styles.btnWrong} onClick={() => submitAnswer('__wrong__')}>
+                        Did not know <span className={styles.kbd}>←</span>
+                      </button>
+                      <button className={styles.btnRight} onClick={() => submitAnswer(task.word_native)}>
+                        Knew it <span className={styles.kbd}>→</span>
+                      </button>
+                    </div>
+                    <div className={styles.flashKbdHint}>
+                      or press <span className={styles.kbd}>0</span> / <span className={styles.kbd}>1</span>
+                    </div>
+                  </>
                 )}
               </>
             ) : (

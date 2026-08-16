@@ -17,6 +17,21 @@ class AiTranslationError(Exception):
     pass
 
 
+def _extract_content(response):
+    data = response.json()
+
+    if 'choices' not in data or not data['choices']:
+        raise AiTranslationError(_extract_error_message(response))
+
+    content = data['choices'][0].get('message', {}).get('content')
+
+    if not content or not content.strip():
+        raise AiTranslationError(
+            'Model returned empty content (likely spent its tokens on reasoning, or refused)'
+        )
+
+    return content.strip()
+
 def translate_with_ai(content_json, target_lang, api_key, model, source_lang='tr'):
     if isinstance(content_json, str):
         lines = json.loads(content_json)
@@ -47,21 +62,28 @@ def translate_with_ai(content_json, target_lang, api_key, model, source_lang='tr
     body = {
         'model': model,
         'messages': [{'role': 'user', 'content': prompt}],
-        'max_tokens': 2048
+        'max_tokens': 6000
     }
 
-    r = requests.post(OPENROUTER_URL, headers=headers, json=body, timeout=30)
+    r = requests.post(OPENROUTER_URL, headers=headers, json=body, timeout=45)
 
     if not r.ok:
         raise AiTranslationError(_extract_error_message(r))
 
-    data = r.json()
+    try:
+        translated_text = _extract_content(r)
+    except AiTranslationError:
+        body['max_tokens'] = 12000
 
-    if 'choices' not in data or not data['choices']:
-        raise AiTranslationError(_extract_error_message(r))
+        r = requests.post(OPENROUTER_URL, headers=headers, json=body, timeout=90)
 
-    translated_text = data['choices'][0]['message']['content'].strip()
+        if not r.ok:
+            raise AiTranslationError(_extract_error_message(r))
+
+        translated_text = _extract_content(r)
+
     translated_lines = translated_text.split('\n')
+    
     result = []
 
     for i, orig in enumerate(lines):
@@ -110,12 +132,7 @@ def translate_word_with_ai(word, context_line, target_lang, api_key, model, sour
     if not r.ok:
         raise AiTranslationError(_extract_error_message(r))
 
-    data = r.json()
-
-    if 'choices' not in data or not data['choices']:
-        raise AiTranslationError(_extract_error_message(r))
-
-    gloss = data['choices'][0]['message']['content'].strip().strip('"').strip()
+    gloss = _extract_content(r).strip('"').strip()
 
     return gloss
 
@@ -135,6 +152,47 @@ def _trim_context_around_word(context_line, word):
 
     return ' '.join(words[start:end])
 
+def _call_and_parse_json_batch(prompt, api_key, model, base_max_tokens, timeout, failure_label):
+    headers = {
+        'Authorization': f'Bearer {api_key}',
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://vitlingo.corruptor.pro'
+    }
+
+    body = {
+        'model': model,
+        'messages': [{'role': 'user', 'content': prompt}],
+        'max_tokens': base_max_tokens
+    }
+
+    for attempt_max_tokens in (base_max_tokens, base_max_tokens * 3):
+        body['max_tokens'] = attempt_max_tokens
+
+        r = requests.post(OPENROUTER_URL, headers=headers, json=body, timeout=timeout)
+
+        if not r.ok:
+            raise AiTranslationError(_extract_error_message(r))
+
+        try:
+            raw_text = _extract_content(r)
+        except AiTranslationError:
+            if attempt_max_tokens == base_max_tokens:
+                continue
+
+            raise
+
+        raw_text = raw_text.replace('```json', '').replace('```', '').strip()
+
+        try:
+            return json.loads(raw_text)
+        except:
+            if attempt_max_tokens == base_max_tokens:
+                continue
+
+            raise AiTranslationError(failure_label)
+
+    raise AiTranslationError(failure_label)
+
 def translate_words_batch_with_ai(word_contexts, target_lang, api_key, model):
     lang_name = LANG_NAMES.get(target_lang, target_lang)
 
@@ -153,31 +211,12 @@ def translate_words_batch_with_ai(word_contexts, target_lang, api_key, model):
         f'like {{"1": "gloss one", "2": "gloss two"}}. No other text.'
     )
 
-    headers = {
-        'Authorization': f'Bearer {api_key}',
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://vitlingo.corruptor.pro'
-
-    }
-
-    body = {
-        'model': model,
-        'messages': [{'role': 'user', 'content': prompt}],
-        'max_tokens': 60 * len(word_contexts) + 200
-    }
-
-    r = requests.post(OPENROUTER_URL, headers=headers, json=body, timeout=60)
-
-    if not r.ok:
-        raise AiTranslationError(_extract_error_message(r))
-
-    raw_text = r.json()['choices'][0]['message']['content'].strip()
-    raw_text = raw_text.replace('```json', '').replace('```', '').strip()
-
-    try:
-        index_to_gloss = json.loads(raw_text)
-    except:
-        raise AiTranslationError('Model did not return valid JSON for the word batch')
+    index_to_gloss = _call_and_parse_json_batch(
+        prompt, api_key, model,
+        base_max_tokens=max(4000, 150 * len(word_contexts) + 500),
+        timeout=90,
+        failure_label='Model did not return valid JSON for the word batch'
+    )
 
     result = {}
 
@@ -204,30 +243,12 @@ def translate_phrases_batch_with_ai(phrases, target_lang, api_key, model):
         f'like {{"1": "translation one", "2": "translation two"}}. No other text.'
     )
 
-    headers = {
-        'Authorization': f'Bearer {api_key}',
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://vitlingo.corruptor.pro'
-    }
-
-    body = {
-        'model': model,
-        'messages': [{'role': 'user', 'content': prompt}],
-        'max_tokens': 80 * len(phrases) + 200
-    }
-
-    r = requests.post(OPENROUTER_URL, headers=headers, json=body, timeout=60)
-
-    if not r.ok:
-        raise AiTranslationError(_extract_error_message(r))
-
-    raw_text = r.json()['choices'][0]['message']['content'].strip()
-    raw_text = raw_text.replace('```json', '').replace('```', '').strip()
-
-    try:
-        index_to_translation = json.loads(raw_text)
-    except:
-        raise AiTranslationError('Model did not return valid JSON for the phrase batch')
+    index_to_translation = _call_and_parse_json_batch(
+        prompt, api_key, model,
+        base_max_tokens=max(4000, 200 * len(phrases) + 500),
+        timeout=90,
+        failure_label='Model did not return valid JSON for the phrase batch'
+    )
 
     result = {}
 
